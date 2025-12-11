@@ -6,7 +6,7 @@ from email.utils import parsedate_to_datetime
 from typing import List, Dict
 import logging
 import time
-
+from services.attachment_parser import extract_attachment_text
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -55,29 +55,47 @@ class EmailService:
                 return value.decode("utf-8", errors="ignore")
         return value
 
+
     def get_text(self, msg: EmailMessage) -> str:
-        """Extract plain text from email"""
+        """Extract plain text + attachment text from email"""
         body = ""
+        attachments_text = "" 
+
         try:
             if msg.is_multipart():
                 for part in msg.walk():
                     ctype = part.get_content_type()
                     disp = str(part.get("Content-Disposition"))
+
+                    print("==============================The disp is======================================")
+                    print(disp)
+
+                    # Plain text body (not attachment)
                     if ctype == "text/plain" and "attachment" not in disp:
                         payload = part.get_payload(decode=True)
                         if payload:
                             body += payload.decode("utf-8", errors="ignore")
+
+                    if "attachment" in disp:
+                        filename = part.get_filename()
+                        if filename:
+                            payload = part.get_payload(decode=True)
+                            if payload:
+                                attachments_text += extract_attachment_text(filename, payload)
+
             else:
                 payload = msg.get_payload(decode=True)
                 if payload:
                     body = payload.decode("utf-8", errors="ignore")
+
         except Exception as e:
             logger.exception("Failed parsing email body: %s", e)
-        return body.strip()
+
+        return (body + "\n\n" + attachments_text).strip()
+
 
     def fetch_unseen(self) -> List[Dict]:
         """Fetch all unseen (unread) emails."""
-        # Reconnect if connection is lost
         if not self.conn:
             self.connect()
         if not self.conn:
@@ -123,7 +141,8 @@ class EmailService:
 
                 except Exception:
                     logger.exception("Error reading email %s", eid)
-
+            print("The result is-----======")
+            print(results)
             return results
 
         except imaplib.IMAP4.error:
