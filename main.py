@@ -1,4 +1,4 @@
-
+import os
 import logging
 import time
 
@@ -7,7 +7,12 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 from services.email_services import EmailService
+from dotenv import load_dotenv
+load_dotenv()
 
+IMAP_SERVER = os.getenv("IMAP_SERVER")
+EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
+PASSWORD = os.getenv("PASSWORD")
 
 def run_email_service_24h(service: EmailService, check_interval: int = 60):
     """Continuously fetch unseen emails every `check_interval` seconds."""
@@ -44,9 +49,9 @@ def run_email_service_24h(service: EmailService, check_interval: int = 60):
 
 if __name__ == "__main__":
     service = EmailService(
-        server="imap.gmail.com",
-        username="diadhikari10@gmail.com",
-        password="rzjc fkpe jiru bvzp",
+        server=IMAP_SERVER,
+        username=EMAIL_ADDRESS,
+        password=PASSWORD,
         mailbox="INBOX"
     )
 

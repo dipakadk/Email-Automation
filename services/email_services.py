@@ -7,6 +7,7 @@ from typing import List, Dict
 import logging
 import time
 from services.attachment_parser import extract_attachment_text
+from llm.classifier import classify_email
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -143,6 +144,19 @@ class EmailService:
                     logger.exception("Error reading email %s", eid)
             print("The result is-----======")
             print(results)
+            email_content = results[0]
+            print("FROM=======",email_content['from'])
+            subject = email_content['subject']
+            body = email_content['body']
+            subject = str(subject)
+            classification_result = classify_email(subject=subject,body=body)
+            print("Classification result is=======")
+            print(classification_result)
+
+            
+
+            
+
             return results
 
         except imaplib.IMAP4.error:

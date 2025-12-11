@@ -1,6 +1,12 @@
 from langchain_core.prompts import PromptTemplate
 from llm.models import llm 
 from app.schema import classification_parser
+import logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+
 
 PROMPT_TEMPLATE = """You are a short classifier. Decide if the applicant email is about applying for an ML role, a Full Stack role, or Other.
 Use the email subject and body to decide.
@@ -22,4 +28,5 @@ PROMPT = PromptTemplate.from_template(template=PROMPT_TEMPLATE, partial_variable
 def classify_email(subject: str, body: str):
     chain = PROMPT |llm | classification_parser
     result = chain.invoke({"subject": subject, "body": body})
+    logger.info("The result is: %s", result)
     return result
