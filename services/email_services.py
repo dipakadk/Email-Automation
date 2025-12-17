@@ -7,7 +7,9 @@ from typing import List, Dict
 import logging
 import time
 from services.attachment_parser import extract_attachment_text
+from Templates.templates import TEMPLATES
 from llm.classifier import classify_email
+from .email_sender import send_email
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -101,7 +103,6 @@ class EmailService:
             self.connect()
         if not self.conn:
             return []
-
         try:
             # Refresh mailbox to get latest emails
             self.conn.select(self.mailbox)
@@ -152,11 +153,21 @@ class EmailService:
             classification_result = classify_email(subject=subject,body=body)
             print("Classification result is=======")
             print(classification_result)
+            applicant_name_from_cv = classification_result.user_name
+            logger.info("The applicant name from cv is: %s", applicant_name_from_cv)
+            applicant_email_from_cv = classification_result.email
+            logger.info("The applicant email address from cv is: %s", applicant_email_from_cv)
+            applicant_contact_from_cv = classification_result.phone_number
+            logger.info("The applicant phone number from cv is: %s",applicant_contact_from_cv)
 
-            
-
-            
-
+            if applicant_contact_from_cv:
+                email_templates = TEMPLATES.get("ML/AI Engineer Intern")
+                body = email_templates['body'].format(
+                    applicant_name_from_cv = applicant_name_from_cv
+                )
+                send_email(applicant_email_from_cv,body,email_templates["subject"])
+                logger.info(f"Email sent successfully to {applicant_email_from_cv}")
+                
             return results
 
         except imaplib.IMAP4.error:

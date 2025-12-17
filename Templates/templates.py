@@ -123,7 +123,7 @@ Palm Mind Technology<br>
 "ML/AI Engineer Intern": {
         "subject": "ML Intern Task",
         "body": """
-Dear {first_name},<br>
+Dear {applicant_name_from_cv},<br>
 Greetings from Palm Mind Technology!<br><br>
 
 I hope this email finds you well.<br><br>
