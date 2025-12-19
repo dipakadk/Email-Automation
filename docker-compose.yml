@@ -1,0 +1,6 @@
+services:
+  email_service:
+    build: .
+    env_file:
+      - .env
+    restart: always

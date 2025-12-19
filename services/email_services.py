@@ -70,9 +70,6 @@ class EmailService:
                     ctype = part.get_content_type()
                     disp = str(part.get("Content-Disposition"))
 
-                    print("==============================The disp is======================================")
-                    print(disp)
-
                     # Plain text body (not attachment)
                     if ctype == "text/plain" and "attachment" not in disp:
                         payload = part.get_payload(decode=True)
