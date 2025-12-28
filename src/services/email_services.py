@@ -6,10 +6,20 @@ from email.utils import parsedate_to_datetime
 from typing import List, Dict
 import logging
 import time
-from services.attachment_parser import extract_attachment_text
-from Templates.templates import TEMPLATES
-from llm.classifier import classify_email
+from .attachment_parser import extract_attachment_text
+from src.Templates.templates import TEMPLATES
+from src.llm.classifier import classify_email
 from .email_sender import send_email
+# from src.repositories.applicant_repo import save_applicant
+# from src.repositories.applicant_repo import get_applicant_by_email
+
+import streamlit as st
+import pandas as pd
+st.title("Applicants")
+
+
+from src.db.database import create_table,insert_or_update_applicant
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -157,12 +167,44 @@ class EmailService:
             applicant_contact_from_cv = classification_result.phone_number
             logger.info("The applicant phone number from cv is: %s",applicant_contact_from_cv)
 
+            # Ensure table exists
+            create_table()
+
+            # Store applicant info in database
+            insert_or_update_applicant(applicant_name_from_cv, applicant_email_from_cv, applicant_contact_from_cv)
+            
+            
+            
+            
+            # applicants = fetch_all_applicants()
+            # for a in applicants:
+            #     print(f"ID: {a[0]}, Name: {a[1]}, Email: {a[2]}, Phone: {a[3]}")
+
+            # save_applicant(
+            #     applicant_name_from_cv,
+            #     applicant_email_from_cv,
+            #     applicant_contact_from_cv
+            # )
+
+            # applicant = get_applicant_by_email(applicant_email_from_cv)
+
+            # if applicant:
+            #     print("=========================================================")
+                
+            #     logger.info(
+            #         "Applicant already exists: %s | %s | %s",
+            #         applicant.name,
+            #         applicant.email,
+            #         applicant.phone
+            #     )
+
+
             if applicant_contact_from_cv:
                 email_templates = TEMPLATES.get("ML/AI Engineer Intern")
                 body = email_templates['body'].format(
                     applicant_name_from_cv = applicant_name_from_cv
                 )
-                send_email(applicant_email_from_cv,body,email_templates["subject"])
+                # send_email(applicant_email_from_cv,body,email_templates["subject"])
                 logger.info(f"Email sent successfully to {applicant_email_from_cv}")
                 
             return results

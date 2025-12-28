@@ -4,3 +4,6 @@ PyPDF2
 langchain-openai
 langchain
 pydantic[email]
+SQLAlchemy
+streamlit
+streamlit-autorefresh

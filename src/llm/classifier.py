@@ -1,6 +1,6 @@
 from langchain_core.prompts import PromptTemplate
-from llm.models import llm 
-from app.schema import classification_parser
+from src.llm.models import llm 
+from src.app.schema import classification_parser
 import logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
