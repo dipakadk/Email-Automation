@@ -1,121 +1,89 @@
 import os
 import threading
-import queue
 import time
-import logging
 import streamlit as st
 import pandas as pd
 from dotenv import load_dotenv
-from src.services.email_services import EmailService
-from src.db.database import fetch_applicants_last_n_days
 from streamlit_autorefresh import st_autorefresh
 
+from src.services.email_services import EmailService
+from src.db.database import fetch_applicants_last_n_days, fetch_all_applicants, create_table
+from src.db.database import delete_all_applicants
 
-# Load env
 load_dotenv()
-IMAP_SERVER = os.getenv("IMAP_SERVER")
-EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
-PASSWORD = os.getenv("PASSWORD")
 
-st.title("24-Hour Email Service & Applicants")
-st.image("Palm Mind Logo.jpg")
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-
-check_interval = st.number_input("Check Interval (seconds)", value=20, min_value=5, step=5)
-
-# Session state
-if "df_applicants" not in st.session_state:
-    st.session_state.df_applicants = None
-
-# Thread controls
-stop_event = threading.Event()
-service_running = False
-log_queue = queue.Queue()
-service_thread = None
-
-service = EmailService(IMAP_SERVER, EMAIL_ADDRESS, PASSWORD)
-
-
-def fetch_emails_loop():
-    global service_running
-    service_running = True
-    while not stop_event.is_set():
-        try:
-            new_emails = service.fetch_unseen()
-            if new_emails:
-                log_queue.put(f"Found {len(new_emails)} new emails")
-                for e in new_emails:
-                    log_queue.put(f"{e['from']} | {e['subject']}")
-            else:
-                log_queue.put("No new emails")
-        except Exception as e:
-            log_queue.put(f"Error: {e}")
-        time.sleep(check_interval)
-
-    service.logout()
-    service_running = False
-    log_queue.put("Email service stopped")
-
-
-# Start / Stop buttons
-col1, col2 = st.columns(2)
-with col1:
-    if st.button("Start Email Service") and not service_running:
-        stop_event.clear()
-        service_thread = threading.Thread(target=fetch_emails_loop, daemon=True)
-        service_thread.start()
-        st.success("Email service started!")
-
-with col2:
-    if st.button("Stop Email Service") and service_running:
-        stop_event.set()
-        st.warning("Stopping email service...")
-
-
-# Logs
-st.subheader("Logs")
-log_area = st.empty()
-logs_to_show = []
-while not log_queue.empty():
-    logs_to_show.append(log_queue.get())
-
-for log in logs_to_show[-50:]:
-    log_area.write(log)
-
-
-
-# Applicants Section (UPDATED)
-
-st.subheader("Applicants")
-
-day_option = st.selectbox(
-    "Show applicants from",
-    options=[1, 2, 3, 4, 5, 6, 7],
-    index=0,
-    format_func=lambda x: f"Last {x} day(s)"
+# Gmail
+gmail_service = EmailService(
+    os.getenv("GMAIL_IMAP_SERVER"),
+    os.getenv("GMAIL_EMAIL"),
+    os.getenv("GMAIL_PASSWORD"),
 )
 
-applicants = fetch_applicants_last_n_days(day_option)
+# Zoho
+zoho_service = EmailService(
+    os.getenv("ZOHO_IMAP_SERVER"),
+    os.getenv("ZOHO_EMAIL"),
+    os.getenv("ZOHO_PASSWORD"),
+)
 
-if applicants:
-    st.session_state.df_applicants = pd.DataFrame(
-        applicants,
-        columns=["ID", "Name", "Email", "Phone", "Created At"]
-    )
-else:
-    st.session_state.df_applicants = None
-    st.info("No applicants found for selected range.")
+st.set_page_config(page_title="Palmmind Email Automation", layout="wide")
+
+@st.cache_resource
+def init_db():
+    create_table()
+
+init_db()
+
+if "running" not in st.session_state:
+    st.session_state.running = False
+
+stop_event = threading.Event()
+
+def email_worker(interval):
+    gmail_service.connect()
+    zoho_service.connect()
+
+    while not stop_event.is_set():
+        gmail_service.fetch_unseen()
+        zoho_service.fetch_unseen()
+        time.sleep(interval)
+
+    gmail_service.logout()
+    zoho_service.logout()
+
+st.title("Palmmind Email Automation")
+
+interval = st.number_input("Check Interval (seconds)", value=10, min_value=5)
+
+if st.button("Start Service") and not st.session_state.running:
+    stop_event.clear()
+    threading.Thread(target=email_worker, args=(interval,), daemon=True).start()
+    st.session_state.running = True
+
+if st.button("Stop Service") and st.session_state.running:
+    stop_event.set()
+    st.session_state.running = False
+
+# Create spacing columns
+left_col, right_col = st.columns([4, 1])
+
+with right_col:
+    if st.button("Delete Applicants"):
+        st.session_state.confirm_delete = True
+
+    if st.session_state.get("confirm_delete"):
+        if st.button("Confirm Delete"):
+            delete_all_applicants()
+            st.success("All applicants deleted")
+            st.session_state.confirm_delete = False
 
 
-if st.session_state.df_applicants is not None:
-    st.dataframe(
-        st.session_state.df_applicants,
-        width="stretch"
-    )
+days = st.selectbox("Show applicants from", [1,2,3,4,5,6,7])
+rows = fetch_applicants_last_n_days(days)
 
+df = pd.DataFrame(rows, columns=["ID","Name","Email","Phone","Created At"])
+st.dataframe(df, width="stretch")
 
+st.metric("Total Applicants", len(fetch_all_applicants()))
 
-# Auto refresh
-st_autorefresh(interval=3000, key="refresh")
+st_autorefresh(interval=3000)
