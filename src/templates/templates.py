@@ -170,8 +170,8 @@ Palm Mind Technology<br>
 
 
 "Junior ML/AI Engineer": {
-        "subject": "Junior AI Engineer Task",
-        "body": """
+"subject": "Junior AI Engineer Task",
+"body": """
 Dear {first_name},<br>
 Greetings from Palm Mind Technology!<br><br>
 
@@ -210,32 +210,33 @@ Palm Mind Technology<br>
     },
 
 
-"No Attachments": {
-        "subject": "Incomplete Application",
+"no_attachment": {
+"subject": "Incomplete Application",
         "body": """
-Dear {first_name},<br><br>
+Dear {first_name},<br>
+Greetings from Palm Mind Technology!<br><br>
 
 It appears that the attachment was not included in the previous mail. Could you please resend it.<br><br>
 
 Many Thanks & Regards<br><br>
 
-Pratima Giri<br>
+<strong>Pratima Giri</strong><br>
 HR Manager<br>
 Palm Mind Technology<br>
 """
     },
 
 
-"No Contact_Num": {
+"no_contact_number": {
         "subject": "Incomplete Application",
         "body": """
-Dear {first_name},<br><br>
+Dear {first_name}, Greetings from Palm Mind Technology!<br><br>
 
-It appears that you have not included contact number in your CV/Resume. Could you please include it and resend it.<br><br>
+It appears that you have not included contact number in your CV/Resume. Could you please include it and resend document.<br><br>
 
 Many Thanks & Regards<br>
 
-Pratima Giri<br>
+<strong>Pratima Giri</strong><br>
 HR Manager<br>
 Palm Mind Technology<br>
 """

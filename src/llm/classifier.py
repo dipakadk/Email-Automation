@@ -6,22 +6,42 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+PROMPT_TEMPLATE = """
+    You are an accurate and strict email classifier.
 
+    Your task is to classify an applicant email into **exactly ONE** of the following roles:
+    - ML Intern
+    - ML Junior
+    - MERN Intern
+    - MERN Junior
+    - Other
 
-PROMPT_TEMPLATE = """You are a short classifier. Decide if the applicant email is about applying for an ML role, a Full Stack role, or Other.
-Use the email subject and body to decide.
-Email subject:
-{subject}
+    Use the **email subject and body** to determine:
+    1. The role domain:
+    - Machine Learning / Data Science / AI → ML
+    - MERN / Full Stack / React / Node / Express / MongoDB → MERN
+    2. The experience level:
+    - If total professional experience is **1 year or more**, classify as **Junior**
+    - If total professional experience is **less than 1 year**, classify as **Intern**
+    - If experience is not clearly mentioned, infer from context (keywords like "intern", "fresher", "student", "junior", "1+ years", etc.)
 
-Email body:
-{body}
+    Classification rules:
+    - ML + < 1 year → **ML Intern**
+    - ML + ≥ 1 year → **ML Junior**
+    - MERN + < 1 year → **MERN Intern**
+    - MERN + ≥ 1 year → **MERN Junior**
+    - If the email is not an application or does not fit clearly → **Other**
 
-Label:
+    Email subject:
+    {subject}
 
-Return the result in the following structure JSON format:
-{format_instructions}
+    Email body:
+    {body}
 
-"""
+    Return the result strictly in the following JSON format:
+    {format_instructions}
+    """
+
 
 PROMPT = PromptTemplate.from_template(template=PROMPT_TEMPLATE, partial_variables={"format_instructions":classification_parser.get_format_instructions()})
 

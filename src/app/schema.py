@@ -12,15 +12,8 @@ class EmailItem(BaseModel):
     body: str
 
 
-class ClassifiedEmail(EmailItem):
-    label: Literal['ML', 'FULL_STACK', 'OTHER']
-    reply_subject: str
-    reply_body: str
-
-
-
 class DetailsFinder(BaseModel):
-    role: Literal["ML","FULL_STACK","OTHER"]
+    role: Literal["ML Intern","ML Junior","MERN Intern","MERN Junior","OTHER"]
     user_name: str = Field(title="Name of the user")
     email: Optional[EmailStr] = Field(default=None, title="Email address of the user.")
     phone_number: Optional[str] = Field(default=None, title="Phone number of the user.")
