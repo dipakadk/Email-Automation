@@ -11,6 +11,12 @@ from src.llm.classifier import classify_email
 from src.db.database import create_table, insert_or_update_applicant
 from src.templates.templates import TEMPLATES
 from src.services.email_sender import send_email
+from src.utils import extract_task_repos_from_text
+from src.llm.check_task import check_task_email
+from src.utils.github import classify_github_link
+from src.db.database import get_db_connection
+
+
 
 logger = logging.getLogger(__name__)
 
@@ -98,20 +104,19 @@ class EmailService:
                     filename = part.get_filename()
                     payload = part.get_payload(decode=True)
                     if filename and payload:
-                        text = extract_attachment_text(filename, payload)
+                        parsed = extract_attachment_text(filename, payload)
                         attachments.append({
                             "filename": filename,
-                            "text": text
+                            "text": parsed['text'],
+                            "urls": parsed["urls"]
                         })
         else:
             payload = msg.get_payload(decode=True)
             if payload:
                 body = payload.decode("utf-8", errors="ignore")
-
         return body.strip(), attachments
 
     # EMAIL PROCESSING #
-
     def process_email(self, email_data: Dict, eid: bytes):
         subject = email_data["subject"]
         body = email_data["body"]
@@ -119,12 +124,22 @@ class EmailService:
         sender_email = email_data["sender_email"]
         sender_name = email_data["sender_name"]
         source_folder = email_data["source_folder"]
+        text_for_github = f"{subject}\n{body}"
+        task_repos = extract_task_repos_from_text(text_for_github)
+        print('The task repo is===========',task_repos)
+
+        if task_repos:
+            logger.info(f"Task GitHub repos found (outside resume): {task_repos}")
 
         create_table()
 
-        # ---------- NO ATTACHMENT ---------- #
+
+        #NO ATTACHMENT 
         if not attachments:
-            result = classify_email(subject=subject, body=body)
+            result=check_task_email(subject=subject, body=body)
+
+            github_task_url = result.github_task_url.__str__()
+            check_repo_task = classify_github_link(github_task_url)
 
             first_name = (
                 result.user_name.split()[0]
@@ -132,18 +147,56 @@ class EmailService:
                 else sender_name or "Candidate"
             )
 
-            if result.phone_number is None:
+            email_to_use = (
+                result.email.lower().strip()
+                if result and result.email
+                else sender_email.lower().strip()
+            )
+
+            if result.phone_number is None and github_task_url=="None" or check_repo_task== "root":
+
                 email_body = email_template_no_attachment["body"].format(
                     first_name=first_name
                 )
                 send_email(
-                    sender_email,
+                    email_to_use,
                     email_body,
                     email_template_no_attachment["subject"],
                     image_path="Palm Mind Logo.jpg"
                 )
                 logger.info(f"No-attachment email sent to {sender_email}")
-            return
+           
+           
+            else:
+                if check_repo_task == "repo":
+                    phone_to_use = None
+                    linkedin_to_use = None
+                    github_to_use = None
+
+                    with get_db_connection() as conn:
+                        cur = conn.cursor()
+                        # Fetch all relevant columns
+                        cur.execute("SELECT phone, linkedin, user_github FROM applicants WHERE email = ?", (email_to_use,))
+                        row = cur.fetchone()
+
+                        if row:
+                            phone_to_use = row["phone"] if row["phone"] else None
+                            linkedin_to_use = row["linkedin"] if row["linkedin"] else None
+                            github_to_use = row["user_github"] if row["user_github"] else None
+
+                    insert_or_update_applicant(
+                        name=first_name,
+                        email=email_to_use,
+                        phone=phone_to_use,
+                        linkedin=linkedin_to_use,
+                        user_github=github_to_use,
+                        task_repo=github_task_url
+                    )
+                    logger.info("Update and stored in database successfully!")
+                    return
+
+
+
 
         # WITH ATTACHMENTS
         for attachment in attachments:
@@ -153,9 +206,13 @@ class EmailService:
 
             Resume Content:
             {attachment['text']}
-            """
 
+            Urls:
+            {attachment['urls']}
+
+            """
             result = classify_email(subject=subject, body=combined_text)
+            print("The result is======",result)
 
             if result and result.role == "OTHER":
                 logger.info("Classified as OTHER → moving email")
@@ -184,7 +241,9 @@ class EmailService:
             insert_or_update_applicant(
                 result.user_name,
                 result.email.lower().strip(),
-                result.phone_number
+                result.phone_number,
+                result.linkedIn,
+                result.user_github
             )
 
         # Rescue good emails from Spam

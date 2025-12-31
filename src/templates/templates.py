@@ -212,7 +212,7 @@ Palm Mind Technology<br>
 
 "no_attachment": {
 "subject": "Incomplete Application",
-        "body": """
+"body": """
 Dear {first_name},<br>
 Greetings from Palm Mind Technology!<br><br>
 

@@ -11,4 +11,6 @@ class Applicant(Base):
     name = Column(String, nullable=False)
     email = Column(String, nullable=False, unique=True)
     phone = Column(String, nullable=True)
+    user_github = Column(String, nullable=True)
+    task_repo = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)

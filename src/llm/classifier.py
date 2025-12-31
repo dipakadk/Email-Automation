@@ -14,7 +14,7 @@ PROMPT_TEMPLATE = """
     - ML Junior
     - MERN Intern
     - MERN Junior
-    - Other
+    - OTHER
 
     Use the **email subject and body** to determine:
     1. The role domain:
@@ -30,7 +30,7 @@ PROMPT_TEMPLATE = """
     - ML + ≥ 1 year → **ML Junior**
     - MERN + < 1 year → **MERN Intern**
     - MERN + ≥ 1 year → **MERN Junior**
-    - If the email is not an application or does not fit clearly → **Other**
+    - If the email is not an application or does not fit clearly → **OTHER**
 
     Email subject:
     {subject}
@@ -40,6 +40,9 @@ PROMPT_TEMPLATE = """
 
     Return the result strictly in the following JSON format:
     {format_instructions}
+
+    **In the linkedin section strictly return the link of the linkedin else you will be penalized.**
+
     """
 
 
