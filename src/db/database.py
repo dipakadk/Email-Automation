@@ -1,116 +1,100 @@
-import sqlite3
-import os
+from pymongo import MongoClient, ASCENDING
 from contextlib import contextmanager
+import os
+from datetime import datetime
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_DIR = os.path.join(BASE_DIR, "data")
-DB_FILE = os.path.join(DB_DIR, "database.db")
-os.makedirs(DB_DIR, exist_ok=True)
+#  CONFIG  #
 
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
+DB_NAME = os.getenv("MONGO_DB_NAME", "palmmind")
+COLLECTION_NAME = "applicants"
 
-@contextmanager
-def get_db_connection():
-    conn = sqlite3.connect(DB_FILE, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-    finally:
-        conn.close()
+#  CONNECTION  #
 
+client = MongoClient(MONGO_URI)
+db = client[DB_NAME]
+collection = db[COLLECTION_NAME]
+
+#  INDEX  #
 
 def create_table():
-    with get_db_connection() as conn:
-        # Create table if not exists
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS applicants (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                email TEXT UNIQUE NOT NULL,
-                phone TEXT,
-                linkedin TEXT,
-                user_github TEXT,
-                task_repo TEXT,
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
+    """
+    Mongo equivalent of table creation
+    """
+    collection.create_index(
+        [("email", ASCENDING)],
+        unique=True
+    )
 
-        # Get existing columns
-        existing_columns = {row["name"] for row in conn.execute("PRAGMA table_info(applicants)")}
-        
-        # Add missing columns dynamically
-        if "user_github" not in existing_columns:
-            conn.execute("ALTER TABLE applicants ADD COLUMN user_github TEXT")
-        if "task_repo" not in existing_columns:
-            conn.execute("ALTER TABLE applicants ADD COLUMN task_repo TEXT")
-        if "created_at" not in existing_columns:
-            conn.execute("ALTER TABLE applicants ADD COLUMN created_at TEXT DEFAULT CURRENT_TIMESTAMP")
+#  UPSERT  #
 
-        conn.commit()
+def insert_or_update_applicant(
+    name: str,
+    email: str,
+    phone: str = None,
+    linkedin: str = None,
+    user_github: str = None,
+    task_repo: str = None,
+    experience: str = None,
+    skills: str = None,
+    project_topics = None,
+    education = None
 
-
-
-def insert_or_update_applicant(name, email, phone=None, linkedin=None, user_github=None, task_repo=None):
+):
     email = email.lower().strip()
 
-    with get_db_connection() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT id FROM applicants WHERE email = ?", (email,))
-        row = cur.fetchone()
+    update_fields = {
+        "name": name,
+        "updated_at": datetime.utcnow(),
+    }
 
-        if row:
-            # UPDATE existing applicant
-            cur.execute("""
-                UPDATE applicants
-                SET name = ?,
-                    phone = ?,
-                    linkedin = ?,
-                    user_github = ?,
-                    task_repo = ?
-                WHERE email = ?
-            """, (name, phone, linkedin, user_github, task_repo, email))
-        else:
-            # INSERT new applicant
-            cur.execute("""
-                INSERT INTO applicants (name, email, phone, linkedin, user_github, task_repo)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (name, email, phone, linkedin, user_github, task_repo))
+    if phone:
+        update_fields["phone"] = phone
+    if linkedin:
+        update_fields["linkedin"] = linkedin
+    if user_github:
+        update_fields["user_github"] = user_github
+    if task_repo:
+        update_fields["task_repo"] = task_repo
+    if experience:
+        update_fields["experience"] = experience
+    if skills:
+        update_fields["skills"] = skills
+    if project_topics:
+        update_fields["project_topics"] = project_topics
+    if education:
+        update_fields["education"] = education
+    
 
-        conn.commit()
+    collection.update_one(
+        {"email": email},
+        {
+            "$set": update_fields,
+            "$setOnInsert": {
+                "email": email,
+                "created_at": datetime.utcnow(),
+            },
+        },
+        upsert=True,
+    )
 
+#  FETCH  #
 
+def fetch_applicants_last_n_days(days: int):
+    since = datetime.utcnow().timestamp() - (days * 86400)
 
-def fetch_applicants_last_n_days(days):
-    with get_db_connection() as conn:
-        return conn.execute("""
-            SELECT
-                id,
-                name,
-                email,
-                phone,
-                linkedin,
-                user_github,
-                task_repo,
-                created_at
-            FROM applicants
-            WHERE created_at >= datetime('now', ?)
-            ORDER BY created_at DESC
-        """, (f"-{days} days",)).fetchall()
+    cursor = collection.find(
+        {"created_at": {"$gte": datetime.utcfromtimestamp(since)}}
+    ).sort("created_at", -1)
 
-
+    return list(cursor)
 
 def fetch_all_applicants():
-    with get_db_connection() as conn:
-        return conn.execute("""
-            SELECT *
-            FROM applicants
-            ORDER BY created_at DESC
-        """).fetchall()
+    return list(
+        collection.find().sort("created_at", -1)
+    )
 
+#  DELETE  #
 
 def delete_all_applicants():
-    """
-    Delete all records from applicants table
-    """
-    with get_db_connection() as conn:
-        conn.execute("DELETE FROM applicants")
-        conn.commit()
+    collection.delete_many({})

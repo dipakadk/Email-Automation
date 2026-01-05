@@ -5,23 +5,28 @@ from email.header import decode_header
 from email.utils import parseaddr
 from typing import List, Dict, Tuple
 import logging
+from src.utils import extract_task_repos_from_text
 
 from .attachment_parser import extract_attachment_text
 from src.llm.classifier import classify_email
 from src.db.database import create_table, insert_or_update_applicant
 from src.templates.templates import TEMPLATES
 from src.services.email_sender import send_email
-from src.utils import extract_task_repos_from_text
 from src.llm.check_task import check_task_email
 from src.utils.github import classify_github_link
-from src.db.database import get_db_connection
-
-
+from pymongo import MongoClient
+import os
 
 logger = logging.getLogger(__name__)
 
-email_template_no_contact = TEMPLATES.get("no_contact_number")
-email_template_no_attachment = TEMPLATES.get("no_attachment")
+email_template_no_contact = TEMPLATES["no_contact_number"]
+email_template_no_attachment = TEMPLATES["no_attachment"]
+email_ml_junior = TEMPLATES["junior_ml_engineer"]
+
+# MongoDB setup
+client = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017"))
+db = client[os.getenv("MONGO_DB_NAME", "palmmind")]
+collection = db["applicants"]
 
 
 class EmailService:
@@ -84,7 +89,7 @@ class EmailService:
         self.conn.store(eid, "+FLAGS", "\\Deleted")
         self.conn.expunge()
 
-    # EMAIL CONTENT 
+
 
     def get_text(self, msg: EmailMessage) -> Tuple[str, List[Dict]]:
         body = ""
@@ -116,7 +121,8 @@ class EmailService:
                 body = payload.decode("utf-8", errors="ignore")
         return body.strip(), attachments
 
-    # EMAIL PROCESSING #
+
+
     def process_email(self, email_data: Dict, eid: bytes):
         subject = email_data["subject"]
         body = email_data["body"]
@@ -124,179 +130,166 @@ class EmailService:
         sender_email = email_data["sender_email"]
         sender_name = email_data["sender_name"]
         source_folder = email_data["source_folder"]
-        text_for_github = f"{subject}\n{body}"
-        task_repos = extract_task_repos_from_text(text_for_github)
-        print('The task repo is===========',task_repos)
-
-        if task_repos:
-            logger.info(f"Task GitHub repos found (outside resume): {task_repos}")
-
         create_table()
 
 
-        #NO ATTACHMENT 
+
+        # NO ATTACHMENT
         if not attachments:
-            result=check_task_email(subject=subject, body=body)
+            print("No attachemt available=====")
+            check_github = check_task_email(subject, body)
+            github_task_url = str(check_github.github_task_url)
+            repo_type = classify_github_link(github_task_url)
+            result = classify_email(subject, body)
 
-            github_task_url = result.github_task_url.__str__()
-            check_repo_task = classify_github_link(github_task_url)
+            # Full name for DB, first name for email templates
+            full_name = result.user_name.strip() if result and result.user_name else sender_name.strip() or "Candidate"
+            first_name = full_name.split()[0]
+            email_to_use = result.email.lower().strip() if result and result.email else sender_email.lower().strip()
 
-            first_name = (
-                result.user_name.split()[0]
-                if result and result.user_name
-                else sender_name or "Candidate"
-            )
-
-            email_to_use = (
-                result.email.lower().strip()
-                if result and result.email
-                else sender_email.lower().strip()
-            )
-
-            if result.phone_number is None and github_task_url=="None" or check_repo_task== "root":
-
-                email_body = email_template_no_attachment["body"].format(
-                    first_name=first_name
-                )
-                send_email(
-                    email_to_use,
-                    email_body,
-                    email_template_no_attachment["subject"],
-                    image_path="Palm Mind Logo.jpg"
-                )
-                logger.info(f"No-attachment email sent to {sender_email}")
-           
-           
-            else:
-                if check_repo_task == "repo":
-                    phone_to_use = None
-                    linkedin_to_use = None
-                    github_to_use = None
-
-                    with get_db_connection() as conn:
-                        cur = conn.cursor()
-                        # Fetch all relevant columns
-                        cur.execute("SELECT phone, linkedin, user_github FROM applicants WHERE email = ?", (email_to_use,))
-                        row = cur.fetchone()
-
-                        if row:
-                            phone_to_use = row["phone"] if row["phone"] else None
-                            linkedin_to_use = row["linkedin"] if row["linkedin"] else None
-                            github_to_use = row["user_github"] if row["user_github"] else None
-
-                    insert_or_update_applicant(
-                        name=first_name,
-                        email=email_to_use,
-                        phone=phone_to_use,
-                        linkedin=linkedin_to_use,
-                        user_github=github_to_use,
-                        task_repo=github_task_url
-                    )
-                    logger.info("Update and stored in database successfully!")
+            if github_task_url == "None":
+                if result and result.role == "OTHER":
+                    logger.info("Classified as OTHER → moving email & keeping unread")
+                    self.conn.store(eid, "-FLAGS", "\\Seen")
+                    self.move_email(eid, self.OTHER_FOLDER)
                     return
 
 
 
+                if result and result.role != "OTHER":
+                    send_email(
+                    email_to_use,
+                    email_template_no_attachment["body"].format(first_name=first_name),
+                    email_template_no_attachment["subject"],
+                    image_path="Palm Mind Logo.jpg",
+                    )
+                    return
 
-        # WITH ATTACHMENTS
+
+                
+            if github_task_url:
+                if repo_type == "repo":
+                    existing = collection.find_one({"email": sender_email})
+                    insert_or_update_applicant(
+                    name=full_name,
+                    email=sender_email,
+                    phone=existing.get("phone") if existing else None,
+                    linkedin=existing.get("linkedin") if existing else None,
+                    user_github=existing.get("user_github") if existing else None,
+                    task_repo=github_task_url,
+                    )
+                    # return
+
+                    send_email(
+                        #ccc
+                    # sender_email,
+                    # email_template_no_attachment["body"].format(first_name=first_name),
+                    # email_template_no_attachment["subject"],
+                    # image_path="Palm Mind Logo.jpg",
+                    )
+                    return
+                
+                else:
+                    self.move_email(eid, self.OTHER_FOLDER)
+                    self.imap.store(eid, "-FLAGS", "\\Seen")
+                    return
+               
+                # else:
+                #     send_email(
+                #     sender_email,
+                #     email_template_no_attachment["body"].format(first_name=first_name),
+                #     email_template_no_attachment["subject"],
+                #     image_path="Palm Mind Logo.jpg",
+                #     )
+                #     return
+
+
+
+        # ================= WITH ATTACHMENT ================= #
         for attachment in attachments:
-            combined_text = f"""
-            Email Body:
-            {body}
+            combined_text = f"{body}\n{attachment['text']}\n{attachment['urls']}"
+            result = classify_email(subject, combined_text)
+            logger.info("The result from cv classification is =========%s",result)
 
-            Resume Content:
-            {attachment['text']}
-
-            Urls:
-            {attachment['urls']}
-
-            """
-            result = classify_email(subject=subject, body=combined_text)
-            print("The result is======",result)
-
-            if result and result.role == "OTHER":
-                logger.info("Classified as OTHER → moving email")
+            if result.role == "OTHER":
                 self.move_email(eid, self.OTHER_FOLDER)
+                self.imap.store(eid, "-FLAGS", "\\Seen")
                 return
 
-            first_name = (
-                result.user_name.split()[0]
-                if result and result.user_name
-                else "Candidate"
-            )
+            email_to_use = result.email.lower().strip() if result.email else sender_email
 
-            if result.phone_number is None:
-                email_body = email_template_no_contact["body"].format(
-                    first_name=first_name
-                )
+            # Full name for DB, first name for email templates
+            full_name = result.user_name.strip() if result.user_name else sender_name.strip() or "Candidate"
+            first_name = full_name.split()[0]
+
+            if not result.phone_number:
                 send_email(
-                    result.email or sender_email,
-                    email_body,
+                    email_to_use,
+                    email_template_no_contact["body"].format(first_name=first_name),
                     email_template_no_contact["subject"],
-                    image_path="Palm Mind Logo.jpg"
+                    image_path="Palm Mind Logo.jpg",
                 )
-                logger.info("No-contact email sent")
                 return
 
             insert_or_update_applicant(
-                result.user_name,
-                result.email.lower().strip(),
-                result.phone_number,
-                result.linkedIn,
-                result.user_github
+                name=full_name,
+                email=email_to_use,
+                phone=result.phone_number,
+                linkedin=result.linkedIn,
+                user_github=result.user_github,
+                experience = result.experience,
+                skills = result.skills,
+                project_topics = result.project_topics,
+                education = result.education
+
             )
 
-        # Rescue good emails from Spam
-        if source_folder == self.SPAM:
-            self.move_email(eid, self.INBOX)
+            if result.role == "ML Junior":
+                send_email(
+                    email_to_use,
+                    email_ml_junior["body"].format(first_name=first_name),
+                    email_ml_junior["subject"],
+                    image_path="Palm Mind Logo.jpg",
+                )
 
-
+   
+   
+   
     def fetch_unseen_from_folder(self, folder: str):
-        logger.info(f"Checking UNSEEN emails in {folder}")
-
         status, _ = self.conn.select(folder)
         if status != "OK":
-            logger.warning(f"Cannot select folder: {folder}")
             return
 
         status, data = self.conn.search(None, "UNSEEN")
-        if status != "OK" or not data or not data[0]:
+        if status != "OK" or not data[0]:
             return
 
         for eid in data[0].split():
             try:
                 status, msg_data = self.conn.fetch(eid, "(RFC822)")
-                if status != "OK":
-                    continue
-
                 msg = email.message_from_bytes(msg_data[0][1])
 
                 sender_name, sender_email = parseaddr(msg.get("From", ""))
-                sender_email = sender_email.lower().strip()
-
                 subject_raw, _ = decode_header(msg.get("Subject") or "")[0]
-                subject = self._decode(subject_raw)
 
                 body, attachments = self.get_text(msg)
 
-                email_data = {
-                    "subject": subject,
+                self.process_email({
+                    "subject": self._decode(subject_raw),
                     "body": body,
                     "attachments": attachments,
                     "sender_name": sender_name.strip(),
-                    "sender_email": sender_email,
+                    "sender_email": sender_email.lower().strip(),
                     "source_folder": folder,
-                }
+                }, eid)
 
-                self.process_email(email_data, eid)
                 self.conn.store(eid, "+FLAGS", "\\Seen")
 
             except Exception:
-                logger.exception(f"Failed processing email {eid}")
+                logger.exception("Failed processing email %s", eid)
 
     def fetch_unseen(self):
         if not self.conn and not self.connect():
             return
-
         self.fetch_unseen_from_folder(self.INBOX)
         self.fetch_unseen_from_folder(self.SPAM)

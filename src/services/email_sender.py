@@ -1,22 +1,47 @@
 import smtplib
+import os
+import uuid
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
-from email.utils import formataddr
+from email.utils import formataddr, make_msgid
 from dotenv import load_dotenv
+
 load_dotenv()
-import os
-smtp_host = os.getenv("SMTP_HOST")
-smtp_port = int(os.getenv("SMTP_PORT", 587))
-email_address = os.getenv("EMAIL_ADDRESS")
-password = os.getenv("PASSWORD")
+
+SMTP_HOST = os.getenv("SMTP_HOST")
+SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
+EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
+PASSWORD = os.getenv("PASSWORD")
 
 
-def send_email(to_email, html_body, subject, image_path=None):
-    msg = MIMEMultipart()
-    msg["From"] = formataddr(("Palm Mind Technology", os.getenv("EMAIL_ADDRESS")))
+def send_email(
+    to_email: str,
+    html_body: str,
+    subject: str,
+    image_path: str = None,
+    in_reply_to: str = None,
+    references: str = None,
+):
+    """
+    Send an email with proper threading headers.
+    """
+
+    msg = MIMEMultipart("related")
+
+    msg["From"] = formataddr(("Palm Mind Technology", EMAIL_ADDRESS))
     msg["To"] = to_email
     msg["Subject"] = subject
+
+    # 🔑 Generate Message-ID
+    message_id = make_msgid(domain="palmmind.com")
+    msg["Message-ID"] = message_id
+
+    # 🔁 Threading (CRITICAL)
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+    if references:
+        msg["References"] = references
 
     msg.attach(MIMEText(html_body, "html"))
 
@@ -27,14 +52,59 @@ def send_email(to_email, html_body, subject, image_path=None):
             image.add_header(
                 "Content-Disposition",
                 "attachment",
-                filename=os.path.basename(image_path)
+                filename=os.path.basename(image_path),
             )
             msg.attach(image)
 
-    server = smtplib.SMTP(smtp_host, smtp_port, timeout=30)
+    server = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30)
     server.ehlo()
     server.starttls()
     server.ehlo()
-    server.login(email_address,password)
+    server.login(EMAIL_ADDRESS, PASSWORD)
     server.send_message(msg)
     server.quit()
+
+    return message_id  # 👈 store this if you want perfect threading
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

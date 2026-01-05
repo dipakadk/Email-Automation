@@ -12,14 +12,41 @@ class EmailItem(BaseModel):
     body: str
 
 
+from pydantic import BaseModel, Field, EmailStr, field_validator
+from typing import Optional, Literal
+
 class DetailsFinder(BaseModel):
     role: Literal["ML Intern","ML Junior","MERN Intern","MERN Junior","OTHER"]
-    user_name: str = Field(title="Name of the user")
-    email: Optional[EmailStr] = Field(default=None, title="Email address of the user.")
-    phone_number: Optional[str] = Field(default=None, title="Phone number of the user.")
-    linkedIn: Optional[str] = Field(default=None, title="Linkedin url of the user.")
-    user_github: Optional[str] = Field(default=None, title="Githuburl of the user.")
 
+    user_name: Optional[str] = Field(default=None, title="Name of the user")
+    email: Optional[EmailStr] = Field(default=None, title="Email address of the user")
+    phone_number: Optional[str] = Field(default=None, title="Phone number of the user")
+    linkedIn: Optional[str] = Field(default=None, title="LinkedIn URL of the user")
+    user_github: Optional[str] = Field(default=None, title="GitHub URL of the user")
+    experience: Optional[str] = Field(default=None, title="Experience of the user")
+    skills: Optional[str] = Field(default=None, title="Skills of the user")
+    project_topics: Optional[str] = Field(default=None, title="Project topics of the user")
+    education: Optional[str] = Field(default=None, title="Education of the user")
+
+    # Safety: convert "null" strings to None if LLM misbehaves
+    @field_validator(
+        "user_name",
+        "email",
+        "phone_number",
+        "linkedIn",
+        "user_github",
+        "experience",
+        "skills",
+        "project_topics",
+        "education",
+        mode="before",
+    )
+    
+    @classmethod
+    def normalize_null_strings(cls, v):
+        if isinstance(v, str) and v.lower() == "null":
+            return None
+        return v
 
 
 classification_parser = PydanticOutputParser(pydantic_object=DetailsFinder)
