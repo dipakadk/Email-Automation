@@ -67,11 +67,6 @@ class ApplicantResponse(BaseModel):
     created_at: str
 
 
-@app.get("/health")
-def health():
-    return {"status": "ok", "service_running": running}
-
-
 @app.post("/service/start")
 def start_service(payload: ServiceStartRequest):
     global running
@@ -142,3 +137,8 @@ def get_all_applicants():
 def delete_applicants():
     delete_all_applicants()
     return {"message": "All applicants deleted"}
+
+
+@app.get("/interview")
+def schedule_interview():
+    pass
