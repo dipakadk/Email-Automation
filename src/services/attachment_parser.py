@@ -1,20 +1,23 @@
-from io import BytesIO
 import logging
 import re
+from io import BytesIO
+
 import PyPDF2
 import docx
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Matches http/www/linkedin/github URLs in plain text
 URL_REGEX = re.compile(
-    r'(https?://[^\s]+|www\.[^\s]+|linkedin\.com/[^\s]+|github\.com/[^\s]+)', re.IGNORECASE
+    r"(https?://[^\s]+|www\.[^\s]+|linkedin\.com/[^\s]+|github\.com/[^\s]+)",
+    re.IGNORECASE,
 )
+
 
 def extract_attachment_text(filename: str, payload: bytes) -> dict:
     """
-    Extract text and URLs from PDF or DOCX attachments.
-    Returns a dictionary: {"text": str, "urls": List[str]}
+    Extract text and URLs from a PDF or DOCX attachment.
+    Returns {"text": str, "urls": List[str]}
     """
     text = ""
     urls = []
@@ -23,11 +26,12 @@ def extract_attachment_text(filename: str, payload: bytes) -> dict:
         if filename.lower().endswith(".pdf"):
             with BytesIO(payload) as f:
                 reader = PyPDF2.PdfReader(f)
-                # Extract text from pages
+
+                # Extract plain text from every page
                 for page in reader.pages:
-                    page_text = page.extract_text() or ""
-                    text += page_text + "\n"
-                # Try to extract annotations (links)
+                    text += (page.extract_text() or "") + "\n"
+
+                # Extract embedded hyperlink annotations
                 for page in reader.pages:
                     if "/Annots" in page:
                         for annot in page["/Annots"]:
@@ -40,19 +44,18 @@ def extract_attachment_text(filename: str, payload: bytes) -> dict:
                 doc = docx.Document(f)
                 for para in doc.paragraphs:
                     text += para.text + "\n"
-                    # Extract hyperlinks in runs
+                    # Extract hyperlinks from runs
                     for run in para.runs:
                         if run.hyperlink:
                             urls.append(run.hyperlink.target)
 
-        # Extract URLs from the text using regex
+        # Also pull URLs found inline in the body text
         urls.extend(URL_REGEX.findall(text))
 
-    except Exception as e:
-        logger.exception("Failed to extract text from attachment %s: %s", filename, e)
+    except Exception:
+        logger.exception("Failed to extract text from attachment: %s", filename)
 
-    # Deduplicate URLs
-    urls = list(set(urls))
-    print("The text=====",text)
-    print("The url is====",urls)
-    return {"text": text.strip(), "urls": urls}
+    seen = set()
+    unique_urls = [u for u in urls if not (u in seen or seen.add(u))]
+
+    return {"text": text.strip(), "urls": unique_urls}

@@ -1,55 +1,47 @@
-from langchain_core.prompts import PromptTemplate
-from src.llm.models import llm 
-from src.app.schema import classification_parser
 import logging
-logging.basicConfig(level=logging.INFO)
+from typing import Dict, Any
+
+from langchain_core.prompts import PromptTemplate
+from src.app.schema import classification_parser
+from src.core.config.settings import settings
+from src.llm.instructions.prompts import get_instruction
+
+
 logger = logging.getLogger(__name__)
+if not logger.hasHandlers():
+    logging.basicConfig(level=logging.INFO)
 
 
-PROMPT_TEMPLATE = """
-    You are an accurate and strict email classifier.
+classify_email_prompt = get_instruction("classify_email")
 
-    Your task is to classify an applicant email into **exactly ONE** of the following roles:
-    - ML Intern
-    - ML Junior
-    - MERN Intern
-    - MERN Junior
-    - OTHER
+PROMPT: PromptTemplate = PromptTemplate.from_template(
+    template=classify_email_prompt,
+    partial_variables={
+        "format_instructions": classification_parser.get_format_instructions()
+    },
+)
 
-    Use the **email subject and body** to determine:
-    1. The role domain:
-    - Machine Learning / Data Science / AI → ML
-    - MERN / Full Stack / React / Node / Express / MongoDB → MERN
-    2. The experience level:
-    - If total professional experience is **1 year or more**, classify as **Junior**
-    - If total professional experience is **less than 1 year**, classify as **Intern**
-    - If experience is not clearly mentioned, infer from context (keywords like "intern", "fresher", "student", "junior", "1+ years", etc.)
-
-    Classification rules:
-    - ML + < 1 year → **ML Intern**
-    - ML + ≥ 1 year → **ML Junior**
-    - MERN + < 1 year → **MERN Intern**
-    - MERN + ≥ 1 year → **MERN Junior**
-    - If the email is not an application or does not fit clearly → **OTHER**
-
-    Email subject:
-    {subject}
-
-    Email body:
-    {body}
-
-    Return the result strictly in the following JSON format:
-    {format_instructions}
-
-    **In the linkedin section strictly return the link of the linkedin else you will be penalized.**
-
+async def classify_email(subject: str = "", body: str = "") -> Dict[str, Any]:
     """
+    Classify email content using the configured LLM pipeline.
 
+    Args:
+        subject (str): Email subject line.
+        body (str): Email body content.
 
-PROMPT = PromptTemplate.from_template(template=PROMPT_TEMPLATE, partial_variables={"format_instructions":classification_parser.get_format_instructions()})
+    Returns:
+        Dict[str, Any]: Structured classification result.
+    """
+    subject = subject or ""
+    body = body or ""
 
-def classify_email(subject: str, body: str):
-    chain = PROMPT |llm | classification_parser
-    result = chain.invoke({"subject": subject, "body": body})
-    logger.info("The result is: %s", result)
-    return result
+    try:
+        chain = PROMPT | settings.llm | classification_parser
+        result = await chain.ainvoke({"subject": subject, "body": body})
+        logger.info("LLM classification successful.")
+        logger.debug("Classification result: %s", result)
+        return result
+
+    except Exception as e:
+        logger.exception("Failed to classify email: %s", e)
+        return {"error": str(e)}

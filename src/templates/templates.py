@@ -169,7 +169,7 @@ Palm Mind Technology<br>
 },
 
 
-"Junior ML/AI Engineer": {
+"junior_ml_engineer": {
 "subject": "Junior AI Engineer Task",
 "body": """
 Dear {first_name},<br>
@@ -207,7 +207,7 @@ Pratima Giri<br>
 HR Manager<br>
 Palm Mind Technology<br>
 """
-    },
+},
 
 
 "no_attachment": {

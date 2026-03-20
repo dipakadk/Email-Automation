@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, DateTime
 from sqlalchemy.ext.declarative import declarative_base
 from datetime import datetime
-
+from src.utils.datetime_utils import utcnow
 Base = declarative_base()
 
 class Applicant(Base):
@@ -13,4 +13,4 @@ class Applicant(Base):
     phone = Column(String, nullable=True)
     user_github = Column(String, nullable=True)
     task_repo = Column(String, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
