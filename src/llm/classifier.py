@@ -1,56 +1,47 @@
-from langchain_core.prompts import PromptTemplate
-from src.llm.models import llm
-from src.app.schema import classification_parser
 import logging
+from typing import Dict, Any
+
+from langchain_core.prompts import PromptTemplate
+from src.app.schema import classification_parser
+from src.core.config.settings import settings
+from src.llm.instructions.prompts import get_instruction
+
 
 logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.INFO)
+if not logger.hasHandlers():
+    logging.basicConfig(level=logging.INFO)
 
-PROMPT_TEMPLATE = """
-You are an accurate and strict email classifier.
 
-Classify the email into exactly ONE role:
-- ML Intern
-- ML Junior
-- MERN Intern
-- MERN Junior
-- OTHER
+classify_email_prompt = get_instruction("classify_email")
 
-Rules:
-- ML / AI / Data Science → ML
-- MERN / Full Stack / React / Node → MERN
-- >= 1 year experience → Junior
-- < 1 year experience → Intern
-- Not an application → OTHER
-
-Subject:
-{subject}
-
-Body:
-{body}
-
-Return JSON only:
-{format_instructions}
-
-IMPORTANT:
-- If a field value is missing, return it as null (JSON null), NOT "null" (string)
-- Do NOT quote null
-- linkedin must contain ONLY the LinkedIn URL or null
-- If the user just emailed just to check the result of the interview strictly categorize the role as OTHER.
-"""
-
-PROMPT = PromptTemplate.from_template(
-    PROMPT_TEMPLATE,
+PROMPT: PromptTemplate = PromptTemplate.from_template(
+    template=classify_email_prompt,
     partial_variables={
         "format_instructions": classification_parser.get_format_instructions()
     },
 )
 
-def classify_email(subject: str, body: str):
-    chain = PROMPT | llm | classification_parser
-    result = chain.invoke({
-        "subject": subject or "",
-        "body": body or ""
-    })
-    logger.info("LLM classification result: %s", result)
-    return result
+async def classify_email(subject: str = "", body: str = "") -> Dict[str, Any]:
+    """
+    Classify email content using the configured LLM pipeline.
+
+    Args:
+        subject (str): Email subject line.
+        body (str): Email body content.
+
+    Returns:
+        Dict[str, Any]: Structured classification result.
+    """
+    subject = subject or ""
+    body = body or ""
+
+    try:
+        chain = PROMPT | settings.llm | classification_parser
+        result = await chain.ainvoke({"subject": subject, "body": body})
+        logger.info("LLM classification successful.")
+        logger.debug("Classification result: %s", result)
+        return result
+
+    except Exception as e:
+        logger.exception("Failed to classify email: %s", e)
+        return {"error": str(e)}

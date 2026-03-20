@@ -5,6 +5,7 @@ from typing import List
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from dotenv import load_dotenv
+from src.schemas.applicant import ApplicantResponse
 
 from src.services.email_services import EmailService
 from src.db.database import (
@@ -54,17 +55,6 @@ def startup():
 
 class ServiceStartRequest(BaseModel):
     interval: int = 10
-
-
-class ApplicantResponse(BaseModel):
-    id: str | None
-    name: str | None
-    email: str
-    phone: str | None
-    linkedin: str | None
-    github: str | None
-    task_repo: str | None
-    created_at: str
 
 
 @app.post("/service/start")

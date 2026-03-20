@@ -1,42 +1,96 @@
-import os
+from functools import lru_cache
+from typing import List
+
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from langchain_core.output_parsers import StrOutputParser, JsonOutputParser
+from pydantic import Field, MongoDsn, field_validator
+from pydantic_settings import BaseSettings
+
 load_dotenv()
 
 
-class Settings:
-    """Application settings and environment variables."""
+# Settings
+class Settings(BaseSettings):
 
-    def __init__(self):
+    # App metadata
+    APP_TITLE: str = "Palmmind Email Automation API"
+    APP_VERSION: str = "1.0.0"
+    DEBUG: bool = False
+    ALLOWED_ORIGINS: List[str] = ["*"]
 
-        
-        self.EMAIL_MAP = {
-            "deom_org": self._parse_emails(os.getenv("SEND_EMAIL_TO", ""))
-        }
-        # OpenAI / LLM
-        self.OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY")
-        self.llm = ChatOpenAI(
+    # MongoDB 
+    MONGO_URI: str = Field(default="mongodb://localhost:27018")
+    MONGO_DB_NAME: str = Field(default="palmmind")
+    MONGO_COLLECTION_NAME: str = Field(default="job_applicants")
+
+    # OpenAI 
+    OPENAI_API_KEY: str = Field(default="")
+    OPENAI_MODEL: str = Field(default="gpt-4o-mini")
+
+    # ZOHO
+    ZOHO_IMAP_SERVER: str = Field(default="imap.zoho.com")
+    ZOHO_EMAIL: str = Field(default="")
+    ZOHO_PASSWORD: str = Field(default="")
+
+    # IMAP (incoming mail) 
+    GMAIL_IMAP_SERVER: str = Field(default="")
+    GMAIL_EMAIL: str = Field(default="")
+    GMAIL_PASSWORD: str = Field(default="")
+
+
+    # SMTP (outgoing mail) 
+    SMTP_HOST: str = Field(default="")
+    SMTP_PORT: int = Field(default=587)
+
+    # Recipients 
+    SEND_EMAIL_TO: str = Field(default="")
+    
+    # Worker
+    DEFAULT_POLL_INTERVAL: int = 20
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        case_sensitive = True
+
+    # Validators 
+    @field_validator("SMTP_PORT", mode="before")
+    @classmethod
+    def parse_smtp_port(cls, v) -> int:
+        return int(v)
+
+    # Derived properties
+    @property
+    def email_recipients(self) -> list[str]:
+        # Convert comma-separated string to a clean list
+        return [e.strip() for e in self.SEND_EMAIL_TO.split(",") if e.strip()]
+
+    @property
+    def email_map(self) -> dict[str, list[str]]:
+        # Keyed recipient map — extend with more orgs as needed
+        return {"demo_org": self.email_recipients}
+
+    @property
+    def llm(self) -> ChatOpenAI:
+        # Lazily build the LLM client from validated settings
+        return ChatOpenAI(
             openai_api_key=self.OPENAI_API_KEY,
-            temperature=0,
-            model="gpt-4o-mini"
+            model=self.OPENAI_MODEL
         )
 
-        self.IMAP_SERVER = os.getenv("IMAP_SERVER")
-        self.EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
-        self.PASSWORD = os.getenv("PASSWORD")
-        self.SMTP_HOST = os.getenv("SMTP_HOST")
-        self.SMTP_PORT = os.getenv("SMTP_PORT")
+    @property
+    def str_output_parser(self) -> StrOutputParser:
+        return StrOutputParser()
+
+    @property
+    def json_output_parser(self) -> JsonOutputParser:
+        return JsonOutputParser()
 
 
-        self.str_output_parser = StrOutputParser()
-        self.json_output_parser = JsonOutputParser()
+@lru_cache()
+def get_settings() -> Settings:
+    return Settings()
 
 
-    @staticmethod
-    def _parse_emails(emails_str: str) -> list[str]:
-        """Convert a comma-separated string to a list of emails."""
-        return [email.strip() for email in emails_str.split(",") if email.strip()]
-
-
-settings = Settings()
+settings = get_settings()

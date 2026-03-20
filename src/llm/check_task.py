@@ -1,34 +1,50 @@
-from langchain_core.prompts import PromptTemplate
-from src.llm.models import llm 
-from src.app.schema import classification_parser,check_task_parser
 import logging
-logging.basicConfig(level=logging.INFO)
+from langchain_core.prompts import PromptTemplate
+
+from src.llm.models import llm
+from src.app.schema import check_task_parser
+from src.llm.instructions.prompts import get_instruction
+
 logger = logging.getLogger(__name__)
 
+# Build prompt once (avoid re-creating on every call)
+PROMPT_TEMPLATE = get_instruction("check_github")
 
-PROMPT_TEMPLATE = """
-You are an accurate and strict github url checker.
+PROMPT = PromptTemplate.from_template(
+    template=PROMPT_TEMPLATE,
+    partial_variables={
+        "format_instructions": check_task_parser.get_format_instructions()
+    },
+)
 
-Your task is to extract user information and determine github url.
-
-Email subject:
-{subject}
-
-Email body:
-{body}
-
-Return the result strictly in the following JSON format:
-{format_instructions}
-
-Do not extract the user_name from the github url else you will be penalized. If the user only explicitly mention the name then only assign it to the user_name else assign None.
-"""
+# Build chain once (better performance)
+CHAIN = PROMPT | llm | check_task_parser
 
 
+def check_task_email(subject: str, body: str) -> dict:
+    """
+    Process email content and extract structured task info.
 
-PROMPT = PromptTemplate.from_template(template=PROMPT_TEMPLATE, partial_variables={"format_instructions":check_task_parser.get_format_instructions()})
+    Args:
+        subject (str): Email subject
+        body (str): Email body
 
-def check_task_email(subject: str, body: str):
-    chain = PROMPT | llm | check_task_parser
-    result = chain.invoke({"subject": subject, "body": body})
-    logger.info("The result is: %s", result)
-    return result
+    Returns:
+        dict: Parsed result from LLM
+    """
+    try:
+        logger.debug("Invoking LLM chain for email classification")
+
+        result = CHAIN.invoke({
+            "subject": subject,
+            "body": body
+        })
+
+        logger.info("Task extraction successful")
+        logger.debug("LLM result: %s", result)
+
+        return result
+
+    except Exception as e:
+        logger.error("Failed to process email: %s", str(e), exc_info=True)
+        return {}

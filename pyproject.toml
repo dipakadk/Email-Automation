@@ -9,6 +9,7 @@ dependencies = [
     "langchain>=1.1.3",
     "langchain-openai>=1.1.1",
     "mylib>=0.0.1",
+    "pydantic-settings>=2.13.1",
     "pydantic[email]>=2.12.5",
     "pymongo>=4.15.5",
     "pypdf2>=3.0.1",
