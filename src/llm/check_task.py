@@ -1,13 +1,11 @@
 import logging
 from langchain_core.prompts import PromptTemplate
-
-from src.llm.models import llm
+from src.core.config.settings import settings
 from src.app.schema import check_task_parser
 from src.llm.instructions.prompts import get_instruction
 
 logger = logging.getLogger(__name__)
 
-# Build prompt once (avoid re-creating on every call)
 PROMPT_TEMPLATE = get_instruction("check_github")
 
 PROMPT = PromptTemplate.from_template(
@@ -17,11 +15,9 @@ PROMPT = PromptTemplate.from_template(
     },
 )
 
-# Build chain once (better performance)
-CHAIN = PROMPT | llm | check_task_parser
 
 
-def check_task_email(subject: str, body: str) -> dict:
+async def check_task_email(subject: str, body: str) -> dict:
     """
     Process email content and extract structured task info.
 
@@ -34,8 +30,8 @@ def check_task_email(subject: str, body: str) -> dict:
     """
     try:
         logger.debug("Invoking LLM chain for email classification")
-
-        result = CHAIN.invoke({
+        chain = PROMPT | settings.llm | check_task_parser
+        result = await chain.ainvoke({
             "subject": subject,
             "body": body
         })

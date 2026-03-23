@@ -8,8 +8,6 @@ from src.llm.instructions.prompts import get_instruction
 
 
 logger = logging.getLogger(__name__)
-if not logger.hasHandlers():
-    logging.basicConfig(level=logging.INFO)
 
 
 classify_email_prompt = get_instruction("classify_email")
