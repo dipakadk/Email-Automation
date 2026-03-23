@@ -23,10 +23,10 @@ class DetailsFinder(BaseModel):
     phone_number: Optional[str] = Field(default=None, title="Phone number of the user")
     linkedIn: Optional[str] = Field(default=None, title="LinkedIn URL of the user")
     user_github: Optional[str] = Field(default=None, title="GitHub URL of the user")
-    experience: Optional[str] = Field(default=None, title="Experience of the user")
-    skills: Optional[str] = Field(default=None, title="Skills of the user")
-    project_topics: Optional[str] = Field(default=None, title="Project topics of the user")
-    education: Optional[str] = Field(default=None, title="Education of the user")
+    # experience: Optional[str] = Field(default=None, title="Experience of the user")
+    # skills: Optional[str] = Field(default=None, title="Skills of the user")
+    # project_topics: Optional[str] = Field(default=None, title="Project topics of the user")
+    # education: Optional[str] = Field(default=None, title="Education of the user")
 
     # Safety: convert "null" strings to None if LLM misbehaves
     @field_validator(
@@ -35,10 +35,10 @@ class DetailsFinder(BaseModel):
         "phone_number",
         "linkedIn",
         "user_github",
-        "experience",
-        "skills",
-        "project_topics",
-        "education",
+        # "experience",
+        # "skills",
+        # "project_topics",
+        # "education",
         mode="before",
     )
     

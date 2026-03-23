@@ -123,8 +123,6 @@ class EmailService:
     # Core processing logic
 
     async def process_email(self, email_data: Dict, eid: bytes) -> None:
-        print("The email data is =============================================================",email_data)
-        print("//////////////////////////////////////////////////////////////////////////////////////")
         subject = email_data["subject"]
         body = email_data["body"]
         attachments = email_data["attachments"]
@@ -135,9 +133,16 @@ class EmailService:
 
         # No attachment path
         if not attachments:
-            check_github = check_task_email(subject, body)
-            github_task_url = str(check_github.github_task_url)
+            check_github = await check_task_email(subject, body)
+            
+
+            # access the result dictionary safely
+            github_task_url = check_github.github_task_url if check_github.github_task_url else ""
+            github_task_url = str(github_task_url).strip() if github_task_url else "None"
+
+            
             repo_type = classify_github_link(github_task_url)
+            print("The repo type is:", repo_type)
             result = await classify_email(subject, body)
 
             # Resolve display name and email to use
@@ -168,8 +173,6 @@ class EmailService:
             # GitHub link found
             if github_task_url and github_task_url != "None":
                 if repo_type == "repo":
-                    # Save task repo to existing applicant record
-                    existing = settings  # replace with real DB lookup if needed
                     insert_or_update_applicant(
                         name=full_name,
                         email=sender_email,
@@ -178,7 +181,6 @@ class EmailService:
                     # TODO: send task-received confirmation email
                     return
                 else:
-                    # Link is not a repo (profile, gist, etc.) — archive it
                     self.move_email(eid, self.OTHER_FOLDER)
                     self.conn.store(eid, "-FLAGS", "\\Seen")
                     return
@@ -225,11 +227,7 @@ class EmailService:
                 email=email_to_use,
                 phone=result.phone_number,
                 linkedin=result.linkedIn,
-                user_github=result.user_github,
-                experience=result.experience,
-                skills=result.skills,
-                project_topics=result.project_topics,
-                education=result.education,
+                user_github=result.user_github
             )
 
             if result.role == "ML Junior":
@@ -239,7 +237,6 @@ class EmailService:
                     email_ml_junior["subject"],
                     image_path=LOGO_PATH,
                 )
-    # ── Fetch loop ────────────────────────────────────────────────────────────
 
     async def fetch_unseen_from_folder(self, folder: str) -> None:
         status, _ = self.conn.select(folder)

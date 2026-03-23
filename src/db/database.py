@@ -78,11 +78,7 @@ def insert_or_update_applicant(
     phone: str = None,
     linkedin: str = None,
     user_github: str = None,
-    task_repo: str = None,
-    experience: str = None,
-    skills: str = None,
-    project_topics=None,
-    education=None,
+    task_repo: str = None
 ):
     email = email.lower().strip()
 
@@ -95,11 +91,6 @@ def insert_or_update_applicant(
     if linkedin:       update_fields["linkedin"] = linkedin
     if user_github:    update_fields["user_github"] = user_github
     if task_repo:      update_fields["task_repo"] = task_repo
-    if experience:     update_fields["experience"] = experience
-    if skills:         update_fields["skills"] = skills
-    if project_topics: update_fields["project_topics"] = project_topics
-    if education:      update_fields["education"] = education
-
     collection.update_one(
         {"email": email},
         {
@@ -128,26 +119,3 @@ def fetch_all_applicants():
 def delete_all_applicants():
     collection.delete_many({})
     
-    
-    
-# ```
-
-# Your applicant document will now look like this — everything in one place:
-# ```
-# applicants collection
-# ├── _id
-# ├── email
-# ├── name
-# ├── phone
-# ├── skills
-# ├── experience
-# ├── education
-# ├── linkedin
-# ├── user_github
-# ├── cv
-# │   ├── filename    → "DipakAdhikariCV.pdf"
-# │   ├── content_type → "application/pdf"
-# │   ├── data        → Binary(bytes) 
-# │   └── uploaded_at
-# ├── created_at
-# └── updated_at
