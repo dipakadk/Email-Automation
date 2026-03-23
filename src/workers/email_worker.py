@@ -1,5 +1,5 @@
+import asyncio
 import logging
-import threading
 
 from src.core.config.settings import get_settings
 from src.services.email_services import EmailService
@@ -10,19 +10,13 @@ settings = get_settings()
 
 class EmailWorkerManager:
     """
-    Manages a single background thread that polls Gmail and Zoho
-    for unseen emails on a configurable interval.
-
-    Thread-safe: uses threading.Event for stop signalling and a
-    lock to guard the running flag.
+    Fully async email worker using asyncio task.
     """
 
     def __init__(self):
-        self._stop_event = threading.Event()
-        self._thread: threading.Thread | None = None
-        self._lock = threading.Lock()
+        self._task: asyncio.Task | None = None
+        self._running = False
 
-        # Match EmailService.__init__(server, username, password)
         self._gmail = EmailService(
             server=settings.GMAIL_IMAP_SERVER,
             username=settings.GMAIL_EMAIL,
@@ -35,41 +29,46 @@ class EmailWorkerManager:
         )
 
     def is_running(self) -> bool:
-        with self._lock:
-            return self._thread is not None and self._thread.is_alive()
+        return self._task is not None and not self._task.done()
 
-    def start(self, interval: int = settings.DEFAULT_POLL_INTERVAL) -> None:
-        with self._lock:
-            self._stop_event.clear()
-            self._thread = threading.Thread(
-                target=self._run,
-                args=(interval,),
-                daemon=True,
-                name="email-worker",
-            )
-            self._thread.start()
+    async def start(self, interval: int = settings.DEFAULT_POLL_INTERVAL) -> None:
+        if self.is_running():
+            logger.warning("Email worker already running.")
+            return
+
+        self._running = True
+        self._task = asyncio.create_task(self._run(interval))
         logger.info("Email worker started (interval=%ds)", interval)
 
-    def stop(self) -> None:
-        self._stop_event.set()
-        with self._lock:
-            if self._thread:
-                self._thread.join(timeout=5)
-                self._thread = None
+    async def stop(self) -> None:
+        self._running = False
+
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+
         logger.info("Email worker stopped.")
 
-    def _run(self, interval: int) -> None:
+    async def _run(self, interval: int) -> None:
         try:
             self._gmail.connect()
             self._zoho.connect()
-            while not self._stop_event.is_set():
+
+            while self._running:
                 try:
-                    self._gmail.fetch_unseen()
-                    self._zoho.fetch_unseen()
+                    await self._gmail.fetch_unseen()
+                    await self._zoho.fetch_unseen()
                 except Exception:
                     logger.exception("Error during email fetch cycle.")
-                # Wait for interval or until stop is signalled
-                self._stop_event.wait(timeout=interval)
+
+                await asyncio.sleep(interval)
+
+        except asyncio.CancelledError:
+            logger.info("Email worker cancelled.")
+
         finally:
             self._gmail.logout()
             self._zoho.logout()

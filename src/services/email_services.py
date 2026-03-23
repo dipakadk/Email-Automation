@@ -15,6 +15,9 @@ from src.services.attachment_parser import extract_attachment_text
 from src.services.email_sender import send_email
 from src.templates.templates import TEMPLATES
 from src.utils.github import classify_github_link
+from src.db.database import store_cv_file
+
+
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -108,6 +111,7 @@ class EmailService:
                             "filename": filename,
                             "text": parsed["text"],
                             "urls": parsed["urls"],
+                            "payload": payload
                         })
         else:
             payload = msg.get_payload(decode=True)
@@ -183,12 +187,12 @@ class EmailService:
         
         
         # With attachment path
+
         for attachment in attachments:
             combined_text = f"{body}\n{attachment['text']}\n{attachment['urls']}"
             result = await classify_email(subject, combined_text)
             logger.info("CV classification result: %s", result)
 
-            # Non-application email — archive it
             if result.role == "OTHER":
                 self.move_email(eid, self.OTHER_FOLDER)
                 self.conn.store(eid, "-FLAGS", "\\Seen")
@@ -196,10 +200,9 @@ class EmailService:
 
             email_to_use = result.email.lower().strip() if result.email else sender_email
             full_name = (result.user_name.strip() if result.user_name
-                         else sender_name.strip() or "Candidate")
+                        else sender_name.strip() or "Candidate")
             first_name = full_name.split()[0]
 
-            # Phone number missing — ask candidate to provide it
             if not result.phone_number:
                 send_email(
                     email_to_use,
@@ -209,7 +212,14 @@ class EmailService:
                 )
                 return
 
-            # Store applicant data
+            # attachment["payload"] is the raw bytes — see note below
+            if attachment.get("payload"):
+                store_cv_file(
+                    email=email_to_use,
+                    filename=attachment["filename"],
+                    file_bytes=attachment["payload"],
+                )
+
             insert_or_update_applicant(
                 name=full_name,
                 email=email_to_use,
@@ -222,7 +232,6 @@ class EmailService:
                 education=result.education,
             )
 
-            # Send role-specific reply
             if result.role == "ML Junior":
                 send_email(
                     email_to_use,
@@ -230,10 +239,9 @@ class EmailService:
                     email_ml_junior["subject"],
                     image_path=LOGO_PATH,
                 )
-
     # ── Fetch loop ────────────────────────────────────────────────────────────
 
-    def fetch_unseen_from_folder(self, folder: str) -> None:
+    async def fetch_unseen_from_folder(self, folder: str) -> None:
         status, _ = self.conn.select(folder)
         if status != "OK":
             return
@@ -253,7 +261,7 @@ class EmailService:
                 body, attachments = self.get_text(msg)
                 logger.info("Processing email from: %s <%s>, subject: %s", sender_name, sender_email, self._decode(subject_raw))
 
-                self.process_email(
+                await self.process_email(
                     {
                         "subject": self._decode(subject_raw),
                         "body": body,
@@ -272,9 +280,9 @@ class EmailService:
             except Exception:
                 logger.exception("Failed to process email id=%s", eid)
 
-    def fetch_unseen(self) -> None:
+    async def fetch_unseen(self) -> None:
         # Reconnect if connection dropped
         if not self.conn and not self.connect():
             return
-        self.fetch_unseen_from_folder(self.INBOX)
-        self.fetch_unseen_from_folder(self.SPAM)
+        await self.fetch_unseen_from_folder(self.INBOX)
+        await self.fetch_unseen_from_folder(self.SPAM)
