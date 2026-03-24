@@ -1,105 +1,129 @@
-from fastapi import APIRouter, Request
-from src.workers.email_worker import EmailWorkerManager
-from src.core.config.settings import get_settings
 import json
 import logging
+
+from fastapi import APIRouter, Request
+
+from src.core.config.settings import get_settings
+from src.services.attachment_parser import AttachmentParserService
+from src.services.email_services import EmailService
+from src.services.zoho_services import ZohoClient
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
-worker_manager = EmailWorkerManager()
 settings = get_settings()
 
-
-
-from src.services.zoho_services import ZohoClient
 zoho_client = ZohoClient()
+email_service = EmailService()
+attachment_parser = AttachmentParserService()
 
-
-from src.services.attachment_parser import process_pdf_bytes
 
 @router.post("/start")
 async def start_service(request: Request):
-    try:
-        raw_body = await request.body()
+    """
+    Zoho webhook endpoint.
+    Zoho POSTs metadata for every new inbound email.
+    We fetch the body + attachments from the Zoho API, then hand off to EmailService.
 
+    Flow:
+        1. Parse webhook payload
+        2. Authenticate with Zoho (once, tokens reused)
+        3. Fetch email body
+        4. Fetch & parse attachments (if any)
+        5. Delegate all business logic to EmailService
+        6. Mark email as READ so it is never processed twice
+    """
+    try:
+        # 1. Parse webhook payload
+        raw_body = await request.body()
         if not raw_body:
-            logger.info("Received empty request body")
+            logger.info("Received empty request body — ignoring")
             return {"status": "success", "message": "Empty body"}
 
-        raw_str = raw_body.decode("utf-8")
-
         try:
-            payload = json.loads(raw_str, parse_int=str)
+            payload = json.loads(raw_body.decode("utf-8"), parse_int=str)
         except json.JSONDecodeError:
             form_data = await request.form()
             payload = dict(form_data)
 
-        subject        = payload.get("subject", "No Subject")
-        sender         = payload.get("fromAddress", "Unknown")
-        to_address     = payload.get("toAddress", "")
+        subject      = payload.get("subject", "No Subject")
+        sender       = payload.get("fromAddress", "Unknown")
+        sender_name  = payload.get("fromName", "").strip()
         has_attachment = payload.get("hasAttachment", "No")
 
         message_id = (
-            payload.get("messageIdString")
-            or str(payload.get("messageId", ""))
+            payload.get("messageIdString") or str(payload.get("messageId", ""))
+        ).strip().rstrip(",").strip('"')
+
+        folder_id = str(payload.get("folderId", "")).strip().rstrip(",").strip('"')
+
+        logger.info(
+            "Webhook received | From: %s | Subject: %s | Attachment: %s",
+            sender, subject, has_attachment,
         )
-        message_id = message_id.strip().rstrip(",").strip('"')
-        folder_id  = str(payload.get("folderId", "")).strip().rstrip(",").strip('"')
+        logger.debug("message_id=%s  folder_id=%s", message_id, folder_id)
 
-        logger.info("New Email Received")
-        logger.info(f"From       : {sender}")
-        logger.info(f"To         : {to_address}")
-        logger.info(f"Subject    : {subject}")
-        logger.debug(f"Message ID : {message_id}")
-        logger.debug(f"Folder ID  : {folder_id}")
-        logger.info(f"Attachment : {has_attachment}")
+        # 2. Authenticate once — reuse tokens for all Zoho calls
+        access_token = await zoho_client.get_access_token()
+        account_id   = await zoho_client.get_account_id()
 
-        extracted_text = ""
+        # 3. Fetch email body from Zoho API                                   
+        body = ""
+        if message_id:
+            body = await zoho_client.get_message_body(account_id, message_id, access_token)
+
+        # 4. Fetch and parse attachments (if any)                             
+        attachments = []
 
         if has_attachment == "Yes" and message_id and folder_id:
             logger.info("Fetching attachments from Zoho")
-
-            access_token = await zoho_client.get_access_token()
-            account_id   = await zoho_client.get_account_id()
-
-            attachments = await zoho_client.get_attachments_as_bytes(
+            raw_attachments = await zoho_client.get_attachments_as_bytes(
                 account_id, folder_id, message_id, access_token
             )
 
-            logger.info(f"Found {len(attachments)} attachment(s)")
+            for att in raw_attachments:
+                name         = att["name"]
+                file_bytes   = att["bytes"]
+                content_type = att["content_type"]
 
-            for attachment in attachments:
-                name         = attachment["name"]
-                file_bytes   = attachment["bytes"]
-                content_type = attachment["content_type"]
-                size         = attachment["size"]
+                logger.info(
+                    "Processing attachment: %s | %d bytes | %s",
+                    name, len(file_bytes), content_type,
+                )
 
-                logger.info(f"{name} | {size} bytes | {content_type}")
+                parsed = attachment_parser.extract_attachment_text(name, file_bytes)
+                attachments.append(
+                    {
+                        "filename": name,
+                        "text":     parsed["text"],
+                        "urls":     parsed["urls"],
+                        "payload":  file_bytes,
+                    }
+                )
 
-                if "pdf" in content_type.lower() or name.endswith(".pdf"):
-                    extracted_text = process_pdf_bytes(name, file_bytes)
-                    logger.info(f"PDF processed: {len(extracted_text)} chars extracted")
+        # 5. Delegate all business logic to EmailService                      
+        #    Pass Zoho context so EmailService can move OTHER emails           
+        await email_service.process_email(
+            {
+                "subject":      subject,
+                "body":         body,
+                "sender_email": sender.lower().strip(),
+                "sender_name":  sender_name,
+                "attachments":  attachments,
+                # Zoho context — used for folder moves inside EmailService
+                "message_id":   message_id,
+                "folder_id":    folder_id,
+                "account_id":   account_id,
+                "access_token": access_token,
+                "zoho_client":  zoho_client,
+            }
+        )
 
-                elif "image" in content_type.lower():
-                    logger.debug(f"Image bytes ready: {len(file_bytes)} bytes")
+        # 6. Mark email as READ — prevents duplicate processing               #
+        if message_id and account_id:
+            await zoho_client.mark_as_read(account_id, message_id, access_token)
 
-                elif "word" in content_type.lower() or name.endswith(".docx"):
-                    logger.debug(f"Word doc bytes ready: {len(file_bytes)} bytes")
-
-                else:
-                    logger.debug(f"Other file: {len(file_bytes)} bytes")
-
-        if not worker_manager.is_running():
-            logger.info("Starting email worker...")
-            await worker_manager.start(interval=30)
-        else:
-            logger.debug("Worker already running")
-
-        return {
-            "status": "success",
-            "message": "Email processed",
-            "extracted_chars": len(extracted_text),
-        }
+        return {"status": "success", "message": "Email processed"}
 
     except Exception as e:
-        logger.exception(f"Error processing email: {str(e)}")
+        logger.exception("Error processing webhook: %s", str(e))
         return {"status": "error", "message": str(e)}
