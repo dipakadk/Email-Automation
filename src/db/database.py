@@ -77,7 +77,9 @@ def insert_or_update_applicant(
     email: str,
     phone: str = None,
     linkedin: str = None,
+    applied_role: str = None,
     user_github: str = None,
+    
     task_repo: str = None
 ):
     email = email.lower().strip()
@@ -90,6 +92,7 @@ def insert_or_update_applicant(
     if phone:          update_fields["phone"] = phone
     if linkedin:       update_fields["linkedin"] = linkedin
     if user_github:    update_fields["user_github"] = user_github
+    if applied_role:   update_fields["applied_role"] = applied_role
     if task_repo:      update_fields["task_repo"] = task_repo
     collection.update_one(
         {"email": email},

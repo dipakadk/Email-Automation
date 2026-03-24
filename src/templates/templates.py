@@ -1,5 +1,5 @@
 TEMPLATES = {
-"MERN/Full Stack Developer Intern": {
+"intern_full_stack": {
         "subject": "MERN Intern Task",
         "body": """
 Hello {first_name},<br>
@@ -42,7 +42,7 @@ Palm Mind Technology<br>
 },
 
 
-"Junior MERN/Full Stack Developer": {
+"junior_full_stack": {
         "subject": "Junior MERN Developer Task",
         "body": """
 Dear {first_name},<br>
@@ -120,10 +120,10 @@ Palm Mind Technology<br>
     },
 
 
-"ML/AI Engineer Intern": {
+"ai_ml_intern": {
         "subject": "ML Intern Task",
         "body": """
-Dear {applicant_name_from_cv},<br>
+Dear {first_name},<br>
 Greetings from Palm Mind Technology!<br><br>
 
 I hope this email finds you well.<br><br>

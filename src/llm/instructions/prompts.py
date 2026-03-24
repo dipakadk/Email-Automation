@@ -20,36 +20,41 @@ def get_instruction(type: str):
                     
     
     "classify_email" : """
-                    You are an accurate and strict email classifier.
+                        You are an accurate and strict email classifier.
 
-                    Classify the email into exactly ONE role:
-                    - ML Intern
-                    - ML Junior
-                    - MERN Intern
-                    - MERN Junior
-                    - OTHER
+                        Classify the email into exactly ONE role:
+                        - ML Intern
+                        - ML Junior
+                        - MERN Intern
+                        - MERN Junior
+                        - OTHER
 
-                    Rules:
-                    - ML / AI / Data Science → ML
-                    - MERN / Full Stack / React / Node → MERN
-                    - >= 1 year experience → Junior
-                    - < 1 year experience → Intern
-                    - Not an application → OTHER
+                        Rules:
+                        - ML / AI / Data Science → ML
+                        - MERN / Full Stack / React / Node → MERN
+                        - >= 1 year experience → Junior
+                        - < 1 year experience → Intern
+                        - Not an application → OTHER
 
-                    Subject:
-                    {subject}
+                        CLASSIFICATION STRATEGY (follow in strict order):
+                        1. SUBJECT FIRST: Attempt to determine the role from the Subject line alone.
+                        - If the subject clearly indicates a role (e.g., "Applying for ML Intern", "MERN Developer Application"), classify based on the subject only. Do NOT read the body for role classification.
+                        2. BODY FALLBACK: Only if the subject is ambiguous, missing, or does not mention any recognizable role, then examine the Body to determine the role.
 
-                    Body:
-                    {body}
+                        Subject:
+                        {subject}
 
-                    Return JSON only:
-                    {format_instructions}
+                        Body:
+                        {body}
 
-                    IMPORTANT:
-                    - If a field value is missing, return it as null (JSON null), NOT "null" (string)
-                    - Do NOT quote null
-                    - linkedin must contain ONLY the LinkedIn URL or null
-                    - If the user just emailed just to check the result of the interview strictly categorize the role as OTHER.
+                        Return JSON only:
+                        {format_instructions}
+
+                        IMPORTANT:
+                        - If a field value is missing, return it as null (JSON null), NOT "null" (string)
+                        - Do NOT quote null
+                        - linkedin must contain ONLY the LinkedIn URL or null
+                        - If the user just emailed just to check the result of the interview strictly categorize the role as OTHER.
                     """
     }
     return instructions.get(type,None)

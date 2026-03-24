@@ -25,6 +25,10 @@ settings = get_settings()
 email_template_no_contact = TEMPLATES["no_contact_number"]
 email_template_no_attachment = TEMPLATES["no_attachment"]
 email_ml_junior = TEMPLATES["junior_ml_engineer"]
+email_ml_intern = TEMPLATES["ai_ml_intern"]
+email_full_stack = TEMPLATES["junior_full_stack"]
+email_intern_full_stack = TEMPLATES["intern_full_stack"]
+
 
 LOGO_PATH = "src/static/images/Palm Mind Logo.jpg"
 
@@ -134,16 +138,21 @@ class EmailService:
         # No attachment path
         if not attachments:
             check_github = await check_task_email(subject, body)
+            print("================================================",check_github)
             
-
             # access the result dictionary safely
             github_task_url = check_github.github_task_url if check_github.github_task_url else ""
+            print("The github url is:", github_task_url)
             github_task_url = str(github_task_url).strip() if github_task_url else "None"
+            print("The github url after processing is:", github_task_url)
+            
 
             
             repo_type = classify_github_link(github_task_url)
             print("The repo type is:", repo_type)
             result = await classify_email(subject, body)
+            
+            print("The result is ==================================================", result)
 
             # Resolve display name and email to use
             full_name = (result.user_name.strip() if result and result.user_name
@@ -188,6 +197,9 @@ class EmailService:
         
         
         
+        
+        
+        
         # With attachment path
 
         for attachment in attachments:
@@ -227,6 +239,7 @@ class EmailService:
                 email=email_to_use,
                 phone=result.phone_number,
                 linkedin=result.linkedIn,
+                applied_role=result.role,
                 user_github=result.user_github
             )
 
@@ -237,6 +250,32 @@ class EmailService:
                     email_ml_junior["subject"],
                     image_path=LOGO_PATH,
                 )
+            
+            if result.role == "ML Intern":
+                send_email(
+                    email_to_use,
+                    email_ml_intern["body"].format(first_name=first_name),
+                    email_ml_intern["subject"],
+                    image_path=LOGO_PATH,
+                )
+            if result.role == "MERN Junior":
+                send_email(
+                    email_to_use,
+                    email_full_stack["body"].format(first_name=first_name),
+                    email_full_stack["subject"],
+                    image_path=LOGO_PATH,
+                )
+            if result.role == "MERN Intern":
+                send_email(
+                    email_to_use,
+                    email_intern_full_stack["body"].format(first_name=first_name),
+                    email_intern_full_stack["subject"],
+                    image_path=LOGO_PATH,
+                )
+                
+            
+                
+                
 
     async def fetch_unseen_from_folder(self, folder: str) -> None:
         status, _ = self.conn.select(folder)
