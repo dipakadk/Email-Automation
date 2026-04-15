@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     ZOHO_EMAIL: str = Field(default="")
     ZOHO_PASSWORD: str = Field(default="")
 
-    # ✅ ZOHO API (for webhook attachment downloads)
+    # ZOHO API
     ZOHO_CLIENT_ID: str = Field(default="")
     ZOHO_CLIENT_SECRET: str = Field(default="")
     ZOHO_REFRESH_TOKEN: str = Field(default="")

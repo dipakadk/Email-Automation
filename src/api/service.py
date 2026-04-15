@@ -21,19 +21,19 @@ attachment_parser = AttachmentParserService()
 async def start_service(request: Request):
     """
     Zoho webhook endpoint.
-    Zoho POSTs metadata for every new inbound email.
-    We fetch the body + attachments from the Zoho API, then hand off to EmailService.
 
-    Flow:
-        1. Parse webhook payload
-        2. Authenticate with Zoho (once, tokens reused)
-        3. Fetch email body
-        4. Fetch & parse attachments (if any)
-        5. Delegate all business logic to EmailService
-        6. Mark email as READ so it is never processed twice
+    Strict deduplication + validation flow:
+
+        1.  Parse webhook payload
+        2.  Authenticate with Zoho (once, tokens reused)
+        3.  Validate message ID — if Zoho says it's invalid, stop immediately
+        4.  Check read status  → if already read, stop immediately
+        5.  Mark as read RIGHT AWAY (before processing)
+        6.  Fetch email body
+        7.  Fetch & parse attachments (if any)
+        8.  Delegate all business logic to EmailService
     """
     try:
-        # 1. Parse webhook payload
         raw_body = await request.body()
         if not raw_body:
             logger.info("Received empty request body — ignoring")
@@ -45,9 +45,9 @@ async def start_service(request: Request):
             form_data = await request.form()
             payload = dict(form_data)
 
-        subject      = payload.get("subject", "No Subject")
-        sender       = payload.get("fromAddress", "Unknown")
-        sender_name  = payload.get("fromName", "").strip()
+        subject        = payload.get("subject", "No Subject")
+        sender         = payload.get("fromAddress", "Unknown")
+        sender_name    = payload.get("fromName", "").strip()
         has_attachment = payload.get("hasAttachment", "No")
 
         message_id = (
@@ -62,19 +62,66 @@ async def start_service(request: Request):
         )
         logger.debug("message_id=%s  folder_id=%s", message_id, folder_id)
 
-        # 2. Authenticate once — reuse tokens for all Zoho calls
+        if not message_id:
+            logger.warning("Webhook payload has no message_id — ignoring")
+            return {"status": "success", "message": "No message_id"}
+
+        if not folder_id:
+            logger.warning("Webhook payload has no folder_id for message %s — ignoring", message_id)
+            return {"status": "success", "message": "No folder_id"}
+
+        # ── 2. Authenticate once ───────────────────────────────────────── #
         access_token = await zoho_client.get_access_token()
         account_id   = await zoho_client.get_account_id()
 
-        # 3. Fetch email body from Zoho API                                   
-        body = ""
-        if message_id:
-            body = await zoho_client.get_message_body(account_id, message_id, access_token)
+        # ── 3. Validate message ID ─────────────────────────────────────── #
+        #    Zoho occasionally fires webhooks with stale/invalid message IDs
+        #    (e.g. from moved emails or ghost triggers). We check metadata
+        #    first and abort immediately if the message doesn't exist.
+        meta = await zoho_client.get_message_meta(
+            account_id, folder_id, message_id, access_token
+        )
 
-        # 4. Fetch and parse attachments (if any)                             
+        if meta is None:
+            # get_message_meta returns None only when Zoho explicitly says
+            # the message ID is invalid (400 + "messageId is invalid")
+            logger.warning(
+                "Message %s does not exist in Zoho (invalid ID from webhook) — ignoring",
+                message_id,
+            )
+            return {"status": "success", "message": "Invalid message ID — ignored"}
+
+        # ── 4. Check read status ───────────────────────────────────────── #
+        #    status "1" = already read → this is a duplicate webhook, skip it
+        status = str(meta.get("status", "0"))
+        if status == "1":
+            logger.info(
+                "Message %s is already marked as read — skipping (duplicate webhook)",
+                message_id,
+            )
+            return {"status": "success", "message": "Already processed"}
+
+        logger.info("Message %s is UNREAD — proceeding with processing", message_id)
+
+        # ── 5. Mark as read IMMEDIATELY ────────────────────────────────── #
+        #    Mark before processing so a mid-crash never causes reprocessing
+        marked = await zoho_client.mark_as_read(account_id, message_id, access_token)
+        if not marked:
+            logger.warning(
+                "Could not mark message %s as read — continuing but duplicates "
+                "are possible if webhook fires again",
+                message_id,
+            )
+
+        # ── 6. Fetch email body ────────────────────────────────────────── #
+        body = await zoho_client.get_message_body(
+            account_id, message_id, access_token, folder_id=folder_id
+        )
+
+        # ── 7. Fetch and parse attachments (if any) ───────────────────── #
         attachments = []
 
-        if has_attachment == "Yes" and message_id and folder_id:
+        if has_attachment == "Yes":
             logger.info("Fetching attachments from Zoho")
             raw_attachments = await zoho_client.get_attachments_as_bytes(
                 account_id, folder_id, message_id, access_token
@@ -100,8 +147,7 @@ async def start_service(request: Request):
                     }
                 )
 
-        # 5. Delegate all business logic to EmailService                      
-        #    Pass Zoho context so EmailService can move OTHER emails           
+        # ── 8. Delegate all business logic to EmailService ────────────── #
         await email_service.process_email(
             {
                 "subject":      subject,
@@ -109,7 +155,6 @@ async def start_service(request: Request):
                 "sender_email": sender.lower().strip(),
                 "sender_name":  sender_name,
                 "attachments":  attachments,
-                # Zoho context — used for folder moves inside EmailService
                 "message_id":   message_id,
                 "folder_id":    folder_id,
                 "account_id":   account_id,
@@ -117,10 +162,6 @@ async def start_service(request: Request):
                 "zoho_client":  zoho_client,
             }
         )
-
-        # 6. Mark email as READ — prevents duplicate processing               #
-        if message_id and account_id:
-            await zoho_client.mark_as_read(account_id, message_id, access_token)
 
         return {"status": "success", "message": "Email processed"}
 
