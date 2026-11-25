@@ -16,8 +16,10 @@ api_router.include_router(
     tags=["Applicants"],
 )
 
+
 api_router.include_router(
     interview.router,
     prefix="/interview",
     tags=["Interview"],
 )
+

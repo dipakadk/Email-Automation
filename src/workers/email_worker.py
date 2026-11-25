@@ -9,9 +9,6 @@ settings = get_settings()
 
 
 class EmailWorkerManager:
-    """
-    Fully async email worker using asyncio task.
-    """
 
     def __init__(self):
         self._task: asyncio.Task | None = None

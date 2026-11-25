@@ -23,7 +23,7 @@ def send_email(
     Returns the generated Message-ID for reply threading.
     """
     msg = MIMEMultipart("related")
-    msg["From"] = formataddr(("Palm Mind Technology", settings.GMAIL_EMAIL))
+    msg["From"] = formataddr(("Palm Mind Technology", settings.ZOHO_EMAIL))
     msg["To"] = to_email
     msg["Subject"] = subject
 
@@ -51,11 +51,11 @@ def send_email(
             msg.attach(image)
 
     # Send via SMTP
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=30) as server:
+    with smtplib.SMTP(settings.ZOHO_SMTP_HOST, settings.ZOHO_SMTP_PORT, timeout=30) as server:
         server.ehlo()
         server.starttls()
         server.ehlo()
-        server.login(settings.GMAIL_EMAIL, settings.GMAIL_PASSWORD)
+        server.login(settings.ZOHO_EMAIL, settings.ZOHO_PASSWORD)
         server.send_message(msg)
 
     # Return message_id so caller can use it for reply threading
