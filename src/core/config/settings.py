@@ -14,14 +14,14 @@ load_dotenv()
 class Settings(BaseSettings):
 
     # App metadata
-    APP_TITLE: str = "Palmmind Email Automation API"
+    APP_TITLE: str = "UEL Email Automation API"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
     ALLOWED_ORIGINS: List[str] = ["*"]
 
     # MongoDB
     MONGO_URI: str = Field(default="mongodb://localhost:27018")
-    MONGO_DB_NAME: str = Field(default="palmmind")
+    MONGO_DB_NAME: str = Field(default="uel_email_automation")
     MONGO_COLLECTION_NAME: str = Field(default="job_applicants")
 
     # Ollama
@@ -43,20 +43,29 @@ class Settings(BaseSettings):
     GMAIL_EMAIL: str = Field(default="")
     GMAIL_PASSWORD: str = Field(default="")
 
-
-    ZOHO_SMTP_HOST: str = "smtp.zoho.com"
-    ZOHO_SMTP_PORT: int = 587
-
-
     # SMTP (outgoing mail)
     SMTP_HOST: str = Field(default="")
     SMTP_PORT: int = Field(default=587)
+
+    # Gmail SMTP
+    GMAIL_SMTP_HOST: str = Field(default="smtp.gmail.com")
+    GMAIL_SMTP_PORT: int = Field(default=587)
+
+    # Zoho SMTP
+    ZOHO_SMTP_HOST: str = "smtp.zoho.com"
+    ZOHO_SMTP_PORT: int = 587
 
     # Recipients
     SEND_EMAIL_TO: str = Field(default="")
 
     # Worker
     DEFAULT_POLL_INTERVAL: int = 20
+
+    # Gmail API (Pub/Sub + Gmail REST)
+    GMAIL_CLIENT_ID: str = Field(default="")
+    GMAIL_CLIENT_SECRET: str = Field(default="")
+    GMAIL_REFRESH_TOKEN: str = Field(default="")
+    GMAIL_PUBSUB_TOPIC: str = Field(default="")
 
     class Config:
         env_file = ".env"

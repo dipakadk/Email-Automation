@@ -52,8 +52,6 @@ class DetailsFinder(BaseModel):
 classification_parser = PydanticOutputParser(pydantic_object=DetailsFinder)
 
 
-
-
 class CheckTask(BaseModel):
     user_name: Optional[str] = Field(default=None, title="Name of the user")
     email: Optional[EmailStr] = Field(default=None, title="Email address of the user.")

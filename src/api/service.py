@@ -1,170 +1,369 @@
 import asyncio
+import base64
 import json
+import os
+from email.utils import parseaddr
+from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, HTTPException
 
 from src.core.config.settings import get_settings
 from src.services.attachment_parser import AttachmentParserService
 from src.services.email_services import EmailService
 from src.services.zoho_services import ZohoClient
+from src.services.gmail_services import GmailClient
 from src.utils.logging import get_logger
+
 
 logger = get_logger(__name__)
 router = APIRouter()
 settings = get_settings()
 
+
+# --------------------------------------------------
+# SERVICE INITIALIZATION
+# --------------------------------------------------
+
 zoho_client = ZohoClient()
 email_service = EmailService()
 attachment_parser = AttachmentParserService()
 
-# ── In-memory deduplication lock ───────────────────────────────────────────── #
-# Stores message IDs that are currently being processed or have been processed
-# within this server process lifetime.
-# This prevents duplicate Zoho webhooks (fired milliseconds apart for the same
-# message) from racing past the read-status check before mark_as_read completes.
-_processing_ids: set[str] = set()
-_processing_lock = asyncio.Lock()
+gmail_client = GmailClient()
+gmail_attachment_parser = AttachmentParserService()
+gmail_email_service = EmailService()
 
 
-@router.post("/start")
-async def start_service(request: Request):
+# --------------------------------------------------
+# PROCESSING LOCKS
+# --------------------------------------------------
+
+_gmail_processing_ids = set()
+_gmail_processing_lock = asyncio.Lock()
+
+# Serializes notifications in this application instance.
+_gmail_webhook_lock = asyncio.Lock()
+
+
+# --------------------------------------------------
+# HISTORY CHECKPOINT (persisted to a local file)
+# Replace with a DB table if you run multiple instances.
+# --------------------------------------------------
+
+_CHECKPOINT_FILE = Path(
+    os.getenv("GMAIL_CHECKPOINT_FILE", ".gmail_history_checkpoint.json")
+)
+
+
+def _load_checkpoint() -> str | None:
     try:
-        raw_body = await request.body()
-        if not raw_body:
-            logger.info("received_empty_body")
-            return {"status": "success", "message": "Empty body"}
+        if _CHECKPOINT_FILE.exists():
+            data = json.loads(_CHECKPOINT_FILE.read_text())
+            value = str(data.get("history_id", "")).strip()
+            return value or None
+    except Exception:
+        logger.exception("gmail_checkpoint_load_failed")
+    return None
 
-        try:
-            payload = json.loads(raw_body.decode("utf-8"), parse_int=str)
-        except json.JSONDecodeError:
-            form_data = await request.form()
-            payload = dict(form_data)
 
-        subject        = payload.get("subject", "No Subject")
-        sender         = payload.get("fromAddress", "Unknown")
-        sender_name    = payload.get("fromName", "").strip()
-        has_attachment = payload.get("hasAttachment", "No")
+def _save_checkpoint(history_id: str) -> None:
+    try:
+        tmp = _CHECKPOINT_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"history_id": str(history_id)}))
+        tmp.replace(_CHECKPOINT_FILE)  # atomic
+    except Exception:
+        logger.exception("gmail_checkpoint_save_failed")
 
-        message_id = (
-            payload.get("messageIdString") or str(payload.get("messageId", ""))
-        ).strip().rstrip(",").strip('"')
 
-        folder_id = str(payload.get("folderId", "")).strip().rstrip(",").strip('"')
+_gmail_last_history_id: str | None = _load_checkpoint()
+
+
+def _set_checkpoint(history_id: str) -> None:
+    global _gmail_last_history_id
+    _gmail_last_history_id = str(history_id)
+    _save_checkpoint(_gmail_last_history_id)
+
+
+# --------------------------------------------------
+# INITIALIZE GMAIL WATCH
+# --------------------------------------------------
+
+async def initialize_gmail_watch():
+    access_token = await gmail_client.get_access_token()
+
+    topic_name = settings.GMAIL_PUBSUB_TOPIC
+    if not topic_name:
+        raise ValueError("GMAIL_PUBSUB_TOPIC is not configured in .env")
+
+    watch_response = await gmail_client.start_gmail_watch(
+        access_token=access_token,
+        topic_name=topic_name,
+    )
+
+    watch_history_id = str(watch_response.get("historyId", "")).strip()
+
+    # Only seed if we have no checkpoint, so mail received while the
+    # server was down is still picked up after a restart.
+    if watch_history_id and not _gmail_last_history_id:
+        _set_checkpoint(watch_history_id)
+        logger.info("gmail_checkpoint_initialized", history_id=watch_history_id)
+
+    return watch_response
+
+
+# --------------------------------------------------
+# GMAIL PUB/SUB WEBHOOK
+# --------------------------------------------------
+
+@router.post("/gmail")
+async def start_service(request: Request):
+
+    try:
+        envelope = await request.json()
+
+        logger.info("GMAIL_PUBSUB_WEBHOOK_RECEIVED", payload=envelope)
+
+        # ------------------------------------------
+        # EXTRACT PUB/SUB MESSAGE
+        # ------------------------------------------
+
+        message = envelope.get("message", {})
+        encoded_data = message.get("data")
+
+        if not encoded_data:
+            raise HTTPException(
+                status_code=400,
+                detail="Missing Pub/Sub message data",
+            )
+
+        decoded_data = base64.urlsafe_b64decode(
+            encoded_data + "=" * (-len(encoded_data) % 4)
+        )
+        gmail_notification = json.loads(decoded_data.decode("utf-8"))
+
+        email_address = (
+            gmail_notification.get("emailAddress", "").lower().strip()
+        )
+        notification_history_id = str(
+            gmail_notification.get("historyId", "")
+        ).strip()
 
         logger.info(
-            "webhook_received",
-            sender=sender,
-            subject=subject,
-            has_attachment=has_attachment,
+            "gmail_notification_received",
+            email=email_address,
+            history_id=notification_history_id,
         )
-        logger.debug("webhook_ids", message_id=message_id, folder_id=folder_id)
 
-        if not message_id:
-            logger.warning("missing_message_id")
-            return {"status": "success", "message": "No message_id"}
+        if not notification_history_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Missing Gmail historyId",
+            )
 
-        if not folder_id:
-            logger.warning("missing_folder_id", message_id=message_id)
-            return {"status": "success", "message": "No folder_id"}
+        # ------------------------------------------
+        # SERIALIZE WEBHOOK PROCESSING
+        # ------------------------------------------
 
-        # ── Deduplication check (in-memory, instant) ───────────────────── #
-        # Grab the lock briefly just to check+add atomically, then release.
-        # The actual processing runs outside the lock so other messages
-        # aren't blocked while this one is being handled.
-        async with _processing_lock:
-            if message_id in _processing_ids:
+        async with _gmail_webhook_lock:
+
+            start_history_id = _gmail_last_history_id
+
+            # No checkpoint: bootstrap from this notification and ack.
+            if not start_history_id:
+                logger.warning(
+                    "gmail_history_checkpoint_missing_bootstrapping",
+                    history_id=notification_history_id,
+                )
+                _set_checkpoint(notification_history_id)
+                return {
+                    "status": "success",
+                    "message": "Checkpoint initialized",
+                    "processed_messages": 0,
+                }
+
+            # Stale / duplicate notification: ack and skip.
+            if int(notification_history_id) <= int(start_history_id):
                 logger.info(
-                    "duplicate_webhook_blocked_in_memory",
-                    message_id=message_id,
+                    "gmail_stale_notification_skipped",
+                    notification_history_id=notification_history_id,
+                    checkpoint=start_history_id,
                 )
-                return {"status": "success", "message": "Duplicate webhook — ignored"}
-            _processing_ids.add(message_id)
+                return {
+                    "status": "success",
+                    "message": "Stale notification ignored",
+                    "processed_messages": 0,
+                }
 
-        try:
-            # Authenticate once
-            access_token = await zoho_client.get_access_token()
-            account_id   = await zoho_client.get_account_id()
+            access_token = await gmail_client.get_access_token()
+            account_id = await gmail_client.get_account_id()
 
-            # Validate message ID + read-status via Zoho API
-            meta = await zoho_client.get_message_meta(
-                account_id, folder_id, message_id, access_token
+            # --------------------------------------
+            # FETCH NEW EMAIL MESSAGE IDS
+            # --------------------------------------
+
+            try:
+                message_ids = await gmail_client.get_history_message_ids(
+                    start_history_id,
+                    access_token,
+                )
+            except ValueError:
+                # History expired (404). Reset and ack so Pub/Sub stops retrying.
+                logger.error(
+                    "gmail_history_expired_resetting_checkpoint",
+                    old_checkpoint=start_history_id,
+                    new_checkpoint=notification_history_id,
+                )
+                _set_checkpoint(notification_history_id)
+                return {
+                    "status": "success",
+                    "message": "History expired; checkpoint reset",
+                    "processed_messages": 0,
+                }
+
+            logger.info(
+                "gmail_new_messages_found",
+                count=len(message_ids),
+                message_ids=message_ids,
             )
 
-            if meta is None:
-                logger.warning("invalid_message_id", message_id=message_id)
-                return {"status": "success", "message": "Invalid message ID — ignored"}
+            # --------------------------------------
+            # PROCESS EACH EMAIL
+            # --------------------------------------
 
-            status = str(meta.get("status", "0"))
-            if status == "1":
-                logger.info("duplicate_webhook_skipped", message_id=message_id)
-                return {"status": "success", "message": "Already processed"}
+            for message_id in message_ids:
 
-            logger.info("processing_unread_message", message_id=message_id)
+                async with _gmail_processing_lock:
+                    if message_id in _gmail_processing_ids:
+                        logger.info(
+                            "duplicate_gmail_webhook_blocked",
+                            message_id=message_id,
+                        )
+                        continue
+                    _gmail_processing_ids.add(message_id)
 
-            # Mark as read IMMEDIATELY
-            marked = await zoho_client.mark_as_read(account_id, message_id, access_token)
-            if not marked:
-                logger.warning("mark_as_read_failed", message_id=message_id)
-
-            # Fetch email body
-            body = await zoho_client.get_message_body(
-                account_id, message_id, access_token, folder_id=folder_id
-            )
-
-            # Fetch and parse attachments (if any)
-            attachments = []
-
-            if has_attachment == "Yes":
-                logger.info("fetching_attachments", message_id=message_id)
-                raw_attachments = await zoho_client.get_attachments_as_bytes(
-                    account_id, folder_id, message_id, access_token
-                )
-
-                for att in raw_attachments:
-                    name         = att["name"]
-                    file_bytes   = att["bytes"]
-                    content_type = att["content_type"]
-
-                    logger.info(
-                        "processing_attachment",
-                        filename=name,
-                        size_bytes=len(file_bytes),
-                        content_type=content_type,
+                try:
+                    meta = await gmail_client.get_message_meta(
+                        account_id, "INBOX", message_id, access_token
                     )
 
-                    parsed = attachment_parser.extract_attachment_text(name, file_bytes)
-                    attachments.append(
+                    if meta is None:
+                        logger.warning(
+                            "invalid_gmail_message_id", message_id=message_id
+                        )
+                        continue
+
+                    if str(meta.get("status", "0")) == "1":
+                        logger.info(
+                            "duplicate_gmail_message_skipped",
+                            message_id=message_id,
+                        )
+                        continue
+
+                    sender_name, sender_email = parseaddr(meta.get("from", ""))
+                    subject = meta.get("subject", "No Subject")
+
+                    body = await gmail_client.get_message_body(
+                        account_id,
+                        message_id,
+                        access_token,
+                        folder_id="INBOX",
+                    )
+                    print("======"*100)
+                    logger.info(
+                    "gmail_email_details",
+                    message_id=message_id,
+                    sender_name=sender_name,
+                    sender_email=sender_email,
+                    subject=subject,
+                    body_preview=body[:300],
+                    # attachment_count=len(raw_attachments),
+                )
+
+                    raw_attachments = (
+                        await gmail_client.get_attachments_as_bytes(
+                            account_id, "INBOX", message_id, access_token
+                        )
+                    )
+
+                    attachments = []
+                    for attachment in raw_attachments:
+                        name = attachment["name"]
+                        file_bytes = attachment["bytes"]
+
+                        parsed = gmail_attachment_parser.extract_attachment_text(
+                            name, file_bytes
+                        )
+                        attachments.append(
+                            {
+                                "filename": name,
+                                "text": parsed["text"],
+                                "urls": parsed["urls"],
+                                "payload": file_bytes,
+                            }
+                        )
+
+                    await gmail_email_service.process_email(
                         {
-                            "filename": name,
-                            "text":     parsed["text"],
-                            "urls":     parsed["urls"],
-                            "payload":  file_bytes,
+                            "subject": subject,
+                            "body": body,
+                            "sender_email": (
+                                sender_email or email_address
+                            ).lower().strip(),
+                            "sender_name": sender_name,
+                            "attachments": attachments,
+                            "message_id": message_id,
+                            "folder_id": "INBOX",
+                            "account_id": account_id,
+                            "access_token": access_token,
+                            "zoho_client": gmail_client,
                         }
                     )
 
-            # Delegate all business logic to EmailService
-            await email_service.process_email(
-                {
-                    "subject":      subject,
-                    "body":         body,
-                    "sender_email": sender.lower().strip(),
-                    "sender_name":  sender_name,
-                    "attachments":  attachments,
-                    "message_id":   message_id,
-                    "folder_id":    folder_id,
-                    "account_id":   account_id,
-                    "access_token": access_token,
-                    "zoho_client":  zoho_client,
-                }
+                    marked = await gmail_client.mark_as_read(
+                        account_id, message_id, access_token
+                    )
+                    if not marked:
+                        logger.warning(
+                            "gmail_mark_as_read_failed", message_id=message_id
+                        )
+
+                    logger.info(
+                        "gmail_email_processed",
+                        message_id=message_id,
+                        subject=subject,
+                    )
+
+                except Exception:
+                    logger.exception(
+                        "gmail_message_processing_error",
+                        message_id=message_id,
+                    )
+                    # Checkpoint is not advanced, so the next webhook retries.
+                    raise
+
+                finally:
+                    async with _gmail_processing_lock:
+                        _gmail_processing_ids.discard(message_id)
+
+            # --------------------------------------
+            # UPDATE HISTORY CHECKPOINT
+            # --------------------------------------
+
+            _set_checkpoint(notification_history_id)
+
+            logger.info(
+                "gmail_history_checkpoint_updated",
+                history_id=notification_history_id,
             )
 
-            return {"status": "success", "message": "Email processed"}
+        return {
+            "status": "success",
+            "message": "Gmail webhook processed",
+            "processed_messages": len(message_ids),
+        }
 
-        except Exception as e:
-            async with _processing_lock:
-                _processing_ids.discard(message_id)
-            raise e
+    except HTTPException:
+        raise
 
     except Exception as e:
-        logger.exception("webhook_processing_error", error=str(e))
-        return {"status": "error", "message": str(e)}
+        logger.exception("gmail_webhook_error", error=str(e))
+        raise HTTPException(status_code=500, detail=str(e))

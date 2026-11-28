@@ -11,3 +11,5 @@ wheels/
 test.ipynb
 .env
 workflow.txt
+.gmail_history_checkpoint.json
+generate_gmail_token.py

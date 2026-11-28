@@ -159,7 +159,7 @@ class EmailService:
         attachments  = email_data.get("attachments", [])
         sender_email = email_data["sender_email"]
         sender_name  = email_data["sender_name"]
-
+        
         # Zoho context (needed for folder moves)
         message_id   = email_data.get("message_id", "")
         account_id   = email_data.get("account_id", "")
