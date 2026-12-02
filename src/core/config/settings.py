@@ -4,10 +4,28 @@ from typing import List
 from dotenv import load_dotenv
 from langchain_ollama import ChatOllama
 from langchain_core.output_parsers import StrOutputParser, JsonOutputParser
-from pydantic import Field, MongoDsn, field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 load_dotenv()
+
+
+@lru_cache(maxsize=None)
+def _build_llm(
+    base_url: str,
+    model: str,
+    temperature: float,
+    num_ctx: int,
+    keep_alive: str,
+) -> ChatOllama:
+    """One shared ChatOllama per configuration (not a new client on every access)."""
+    return ChatOllama(
+        base_url=base_url,
+        model=model,
+        temperature=temperature,  # 0 = most reliable structured output
+        num_ctx=num_ctx,          # 4096 default silently truncates long CV prompts
+        keep_alive=keep_alive,    # keep the model loaded between emails
+    )
 
 
 # Settings
@@ -26,7 +44,10 @@ class Settings(BaseSettings):
 
     # Ollama
     OLLAMA_BASE_URL: str = Field(default="http://localhost:11434")
-    OLLAMA_MODEL: str = Field(default="llama3.1:8b")
+    OLLAMA_MODEL: str = Field(default="qwen2.5:3b")
+    OLLAMA_TEMPERATURE: float = Field(default=0.0)
+    OLLAMA_NUM_CTX: int = Field(default=8192)
+    OLLAMA_KEEP_ALIVE: str = Field(default="30m")
 
     # ZOHO IMAP
     ZOHO_IMAP_SERVER: str = Field(default="imap.zoho.com")
@@ -90,9 +111,12 @@ class Settings(BaseSettings):
 
     @property
     def llm(self) -> ChatOllama:
-        return ChatOllama(
-            base_url=self.OLLAMA_BASE_URL,
-            model=self.OLLAMA_MODEL,
+        return _build_llm(
+            self.OLLAMA_BASE_URL,
+            self.OLLAMA_MODEL,
+            self.OLLAMA_TEMPERATURE,
+            self.OLLAMA_NUM_CTX,
+            self.OLLAMA_KEEP_ALIVE,
         )
 
     @property

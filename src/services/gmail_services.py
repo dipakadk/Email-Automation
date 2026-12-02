@@ -160,17 +160,33 @@ class GmailClient:
 
     # ------------------------------------------------------------- messages
     async def list_unread_message_ids(self, access_token: str) -> list[str]:
+        message_ids: list[str] = []
+        page_token = None
+
         async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.get(
-                f"{self.BASE_API_URL}/messages",
-                headers=self._headers(access_token),
-                params={"q": "is:unread", "maxResults": 50},
-            )
-        data = _safe_json(response)
-        if response.status_code != 200:
-            logger.warning("Gmail unread lookup failed: %s", data)
-            return []
-        return [item["id"] for item in data.get("messages", []) if item.get("id")]
+            while True:
+                params = {"q": "is:unread in:inbox", "maxResults": 500}
+                if page_token:
+                    params["pageToken"] = page_token
+
+                response = await client.get(
+                    f"{self.BASE_API_URL}/messages",
+                    headers=self._headers(access_token),
+                    params=params,
+                )
+                response.raise_for_status()
+                data = _safe_json(response)
+                message_ids.extend(
+                    item["id"]
+                    for item in data.get("messages", [])
+                    if item.get("id")
+                )
+
+                page_token = data.get("nextPageToken")
+                if not page_token:
+                    break
+
+        return list(dict.fromkeys(message_ids))
 
     async def get_message_meta(
         self, account_id: str, folder_id: str, message_id: str, access_token: str

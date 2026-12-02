@@ -15,6 +15,7 @@ def get_instruction(type: str):
                     Return the result strictly in the following JSON format:
                     {format_instructions}
 
+                    Put a person's name only in user_name. Set email only to a valid email address explicitly present in the message; otherwise use null.
                     Do not extract the user_name from the github url else you will be penalized. If the user only explicitly mention the name then only assign it to the user_name else assign None.
                     """,
                     

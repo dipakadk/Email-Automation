@@ -184,6 +184,8 @@ class EmailService:
         # PATH A — No attachment                                               #
         
         if not attachments:
+            print("No attachments found — analyzing email body for GitHub link...")
+            
             analysis = await analyze_email(
                 subject,
                 body,

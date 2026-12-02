@@ -1,4 +1,4 @@
-from pydantic import BaseModel,Field,EmailStr,HttpUrl
+from pydantic import BaseModel,Field,EmailStr,HttpUrl,TypeAdapter,ValidationError
 from datetime import datetime
 from typing import Literal, Optional
 from langchain_core.output_parsers import PydanticOutputParser
@@ -57,5 +57,15 @@ class CheckTask(BaseModel):
     email: Optional[EmailStr] = Field(default=None, title="Email address of the user.")
     phone_number: Optional[str] = Field(default=None, title="Phone number of the user.")
     github_task_url: Optional[HttpUrl] = Field(default=None, title="GitHub task repository URL")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_invalid_email(cls, value):
+        if value is None:
+            return None
+        try:
+            return TypeAdapter(EmailStr).validate_python(value)
+        except ValidationError:
+            return None
 
 check_task_parser = PydanticOutputParser(pydantic_object=CheckTask)
