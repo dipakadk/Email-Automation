@@ -7,7 +7,7 @@ SEARCH_FIELDS = (
     "name", "email", "phone", "linkedin", "user_github", "task_repo",
     "applied_role", "experience", "skills", "project_topics", "education",
 )
-DISPLAY_FIELDS = ("name", "email", "applied_role", "skills", "experience", "created_at")
+DISPLAY_FIELDS = ("name", "email", "applied_role", "phone", "created_at")
 
 SUGGESTIONS = (
     "Who applied most recently?",

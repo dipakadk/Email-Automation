@@ -1,17 +1,23 @@
 :root {
-    --brand: #1f6f50;
-    --brand-dark: #14513a;
-    --brand-soft: #e6f2ec;
-    --ink: #1e2b23;
-    --muted: #6b7a70;
-    --line: #dfe6e0;
+    --brand: #1c6048;
+    --brand-dark: #123f33;
+    --brand-soft: #e7f0eb;
+    --accent: #dca957;
+    --ink: #1c2b25;
+    --muted: #65756d;
+    --line: #dbe3dd;
     --card: #ffffff;
+    --display-font: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+    --body-font: "Aptos", "Segoe UI", "Trebuchet MS", sans-serif;
 }
 
 /* ---------- page ---------- */
 .stApp {
-    background: linear-gradient(180deg, #f1f6f3 0%, #f8faf8 100%);
+    background:
+        linear-gradient(180deg, rgba(28, 96, 72, 0.045), transparent 260px),
+        #f5f7f4;
     color: var(--ink);
+    font-family: var(--body-font);
 }
 .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp p,
 .stApp label, [data-testid="stMetricLabel"], [data-testid="stMetricValue"] {
@@ -20,36 +26,127 @@
 header[data-testid="stHeader"] { background: transparent; }
 
 .hero {
-    background: linear-gradient(120deg, #14513a 0%, #1f6f50 55%, #2c8a64 100%);
-    border-radius: 14px;
-    padding: 22px 26px;
-    margin-bottom: 18px;
-    box-shadow: 0 6px 20px rgba(20, 81, 58, 0.18);
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(112deg, #123f33 0%, #1c6048 72%, #32775c 100%);
+    border-radius: 8px;
+    padding: 28px 32px;
+    margin-bottom: 20px;
+    box-shadow: 0 10px 24px rgba(18, 63, 51, 0.14);
+}
+.hero::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 22px;
+    bottom: 22px;
+    width: 4px;
+    background: var(--accent);
+}
+.hero::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 7%;
+    width: 140px;
+    height: 100%;
+    border-left: 1px solid rgba(255, 255, 255, 0.13);
+    border-right: 1px solid rgba(255, 255, 255, 0.13);
+    background: repeating-linear-gradient(
+        0deg,
+        transparent 0 22px,
+        rgba(255, 255, 255, 0.045) 23px 24px
+    );
+    pointer-events: none;
+}
+.hero-kicker {
+    color: #e9c27f;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-bottom: 7px;
 }
 .hero h1 {
     color: #ffffff !important;
-    font-size: 1.7rem;
+    font-family: var(--display-font);
+    font-size: 2rem;
+    font-weight: 600;
     margin: 0;
     padding: 0;
 }
 .hero p {
-    color: #cfe8dc !important;
-    margin: 4px 0 0 0;
-    font-size: 0.95rem;
+    color: #d1e4d9 !important;
+    margin: 7px 0 0;
+    font-size: 0.94rem;
 }
 
 [data-testid="stMetric"] {
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 14px 18px;
-    box-shadow: 0 1px 3px rgba(30, 43, 35, 0.05);
+    border-top: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 12px 18px;
+    box-shadow: 0 2px 6px rgba(30, 43, 35, 0.045);
 }
-[data-testid="stDataFrame"] {
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    overflow: hidden;
-    background: var(--card);
+[data-testid="stMetricLabel"] {
+    color: var(--muted) !important;
+    font-size: 0.82rem;
+}
+[data-testid="stMetricValue"] {
+    font-family: var(--display-font);
+    font-size: 1.7rem;
+}
+.stApp h2 {
+    font-family: var(--display-font);
+    font-size: 1.45rem;
+    font-weight: 600;
+}
+.record-count {
+    color: var(--muted);
+    font-size: 0.84rem;
+    text-align: right;
+    padding-top: 11px;
+}
+.st-key-applicant_table {
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+}
+.st-key-applicant_table [data-testid="stHorizontalBlock"] {
+    align-items: center;
+}
+.st-key-applicant_table [data-testid="stMarkdownContainer"] p {
+    color: var(--muted) !important;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+div[class*="st-key-applicant_row_"] {
+    border-bottom: 1px solid #e8ede9;
+    padding: 3px 8px;
+    transition: background-color 0.15s ease;
+}
+div[class*="st-key-applicant_row_"]:hover {
+    background: #ffffff;
+}
+div[class*="st-key-applicant_row_"]:last-child {
+    border-bottom: 0;
+}
+div[class*="st-key-applicant_row_"] [data-testid="stMarkdownContainer"] p {
+    overflow-wrap: anywhere;
+    font-size: 0.88rem;
+}
+div[class*="st-key-applicant_row_"] button {
+    min-height: 36px;
+    border: 1px solid #c6d9cd;
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--brand-dark);
+    font-size: 0.82rem;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+div[class*="st-key-applicant_row_"] button:hover {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand-dark);
 }
 
 /* ---------- floating launcher ---------- */
@@ -226,6 +323,14 @@ div[class*="st-key-chat_widget"] [data-testid="stChatInput"] button svg {
 }
 
 @media (max-width: 640px) {
+    .hero { padding: 22px 22px; }
+    .hero::after { right: 4%; width: 72px; }
+    .hero h1 { font-size: 1.7rem; }
+    .st-key-applicant_table [data-testid="stHorizontalBlock"] > div:nth-child(2),
+    .st-key-applicant_table [data-testid="stHorizontalBlock"] > div:nth-child(5) {
+        display: none;
+    }
+    .record-count { font-size: 0.76rem; }
     div[class*="st-key-chat_widget"] { right: 10px; bottom: 10px; width: calc(100vw - 20px); }
     div[class*="st-key-chat_launcher"] { right: 14px; bottom: 14px; }
 }

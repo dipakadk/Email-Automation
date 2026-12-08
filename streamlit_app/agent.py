@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Iterator
 
 import streamlit as st
@@ -15,7 +16,7 @@ def get_agent():
     return create_agent(
         model=settings.llm,          # chat model must support tool calling
         tools=TOOLS,
-        system_prompt=SYSTEM_PROMPT,
+        system_prompt=f"{SYSTEM_PROMPT}\nToday's date is {date.today().isoformat()}.",
     )
 
 

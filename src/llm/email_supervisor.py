@@ -48,11 +48,11 @@ def _tool_reply(model: BaseModel) -> str:
     )
 
 
-# --------------------------------------------------
+
 # TOOLS: each one delegates to a specialist agent.
 # No arguments: the email is read from the scratchpad, so the supervisor
 # never has to copy long CV text through its own tokens.
-# --------------------------------------------------
+
 
 @tool
 async def extract_task_information() -> str:
@@ -110,9 +110,9 @@ async def classify_applicant() -> str:
         return json.dumps({"status": "error", "error": str(e)})
 
 
-# --------------------------------------------------
+
 # SUPERVISOR AGENT
-# --------------------------------------------------
+
 
 email_supervisor = create_agent(
     model=settings.llm,
