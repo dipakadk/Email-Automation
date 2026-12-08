@@ -13,3 +13,7 @@ test.ipynb
 workflow.txt
 .gmail_history_checkpoint.json
 generate_gmail_token.py
+db
+FINAL_PROJECT_REPORT.md
+FINAL_PROJECT_REPORT.pdf
+streamlit_app.py

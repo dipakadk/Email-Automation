@@ -2,12 +2,13 @@ import asyncio
 import logging
 import time
 
+from langchain.agents import create_agent
 from langchain_core.prompts import PromptTemplate
 
 from src.app.schema import DetailsFinder, classification_parser
+from src.core.config.settings import settings
 from src.llm.gate import llm_gate
 from src.llm.instructions.prompts import get_instruction
-from src.llm.structured import run_structured
 
 logger = logging.getLogger(__name__)
 
@@ -32,38 +33,60 @@ PROMPT: PromptTemplate = PromptTemplate.from_template(
     },
 )
 
+applicant_agent = create_agent(
+    model=settings.llm,
+    tools=[],
+    system_prompt=SYSTEM_PROMPT,
+    name="applicant_agent",
+)
+
+
+def _message_text(message) -> str:
+    content = getattr(message, "content", message)
+    if isinstance(content, list):
+        return "".join(
+            c.get("text", "") if isinstance(c, dict) else str(c) for c in content
+        )
+    return str(content)
+
 
 async def classify_email(subject: str = "", body: str = "") -> DetailsFinder:
-    """Returns a DetailsFinder or raises ClassificationError (never a placeholder)."""
+    """Runs the applicant agent. Returns a DetailsFinder or raises ClassificationError."""
     subject = subject or ""
     body = body or ""
 
     started_at = time.perf_counter()
-    logger.info("Invoking applicant classification")
+    logger.info("Invoking applicant agent")
     try:
         async with llm_gate:
-            logger.info("Applicant classification running")
-            parsed = await asyncio.wait_for(
-                run_structured(
-                    DetailsFinder,
-                    classification_parser,
-                    SYSTEM_PROMPT,
-                    PROMPT.format(subject=subject, body=body),
+            logger.info("Applicant agent running")
+            result = await asyncio.wait_for(
+                applicant_agent.ainvoke(
+                    {
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": PROMPT.format(subject=subject, body=body),
+                            }
+                        ]
+                    },
+                    config={"recursion_limit": 5},
                 ),
                 timeout=AGENT_TIMEOUT_SECONDS,
             )
-        logger.info("LLM classification successful")
-        logger.debug("Classification result: %s", parsed)
+        parsed = classification_parser.parse(_message_text(result["messages"][-1]))
+        logger.info("Applicant agent successful")
+        logger.debug("Applicant agent result: %s", parsed)
         return parsed
 
     except asyncio.TimeoutError as e:
-        logger.error("Classification timed out after %ss", AGENT_TIMEOUT_SECONDS)
+        logger.error("Applicant agent timed out after %ss", AGENT_TIMEOUT_SECONDS)
         raise ClassificationError("Classification timed out") from e
     except Exception as e:
-        logger.exception("Classification failed")
+        logger.exception("Applicant agent failed")
         raise ClassificationError(str(e)) from e
     finally:
         logger.info(
-            "Classification returned after %.2f seconds",
+            "Applicant agent returned after %.2f seconds",
             time.perf_counter() - started_at,
         )
