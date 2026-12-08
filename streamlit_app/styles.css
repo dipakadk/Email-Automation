@@ -1,0 +1,231 @@
+:root {
+    --brand: #1f6f50;
+    --brand-dark: #14513a;
+    --brand-soft: #e6f2ec;
+    --ink: #1e2b23;
+    --muted: #6b7a70;
+    --line: #dfe6e0;
+    --card: #ffffff;
+}
+
+/* ---------- page ---------- */
+.stApp {
+    background: linear-gradient(180deg, #f1f6f3 0%, #f8faf8 100%);
+    color: var(--ink);
+}
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp p,
+.stApp label, [data-testid="stMetricLabel"], [data-testid="stMetricValue"] {
+    color: var(--ink) !important;
+}
+header[data-testid="stHeader"] { background: transparent; }
+
+.hero {
+    background: linear-gradient(120deg, #14513a 0%, #1f6f50 55%, #2c8a64 100%);
+    border-radius: 14px;
+    padding: 22px 26px;
+    margin-bottom: 18px;
+    box-shadow: 0 6px 20px rgba(20, 81, 58, 0.18);
+}
+.hero h1 {
+    color: #ffffff !important;
+    font-size: 1.7rem;
+    margin: 0;
+    padding: 0;
+}
+.hero p {
+    color: #cfe8dc !important;
+    margin: 4px 0 0 0;
+    font-size: 0.95rem;
+}
+
+[data-testid="stMetric"] {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 18px;
+    box-shadow: 0 1px 3px rgba(30, 43, 35, 0.05);
+}
+[data-testid="stDataFrame"] {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--card);
+}
+
+/* ---------- floating launcher ---------- */
+div[class*="st-key-chat_launcher"] {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 999;
+    width: auto;
+}
+div[class*="st-key-chat_launcher"] button {
+    background: linear-gradient(135deg, #1f6f50, #2c8a64);
+    color: #ffffff;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 22px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(20, 81, 58, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+div[class*="st-key-chat_launcher"] button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(20, 81, 58, 0.42);
+    color: #ffffff;
+}
+div[class*="st-key-chat_launcher"] button p { color: #ffffff !important; }
+
+/* ---------- chat widget ---------- */
+div[class*="st-key-chat_widget"] {
+    position: fixed;
+    z-index: 999;
+    right: 24px;
+    bottom: 24px;
+    width: min(410px, calc(100vw - 32px));
+    max-height: calc(100vh - 40px);
+    overflow: hidden;
+    padding: 0 0 12px 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 16px 48px rgba(20, 40, 30, 0.22);
+}
+div[class*="st-key-chat_widget"] > div { gap: 0.5rem; }
+
+/* header band */
+div[class*="st-key-chat_header"] {
+    background: linear-gradient(120deg, #14513a, #1f6f50);
+    padding: 14px 16px;
+    border-radius: 16px 16px 0 0;
+}
+div[class*="st-key-chat_header"] .chat-title {
+    color: #ffffff !important;
+    font-weight: 700;
+    font-size: 1.02rem;
+    line-height: 1.2;
+}
+div[class*="st-key-chat_header"] .chat-sub {
+    color: #bfe3d1 !important;
+    font-size: 0.78rem;
+}
+div[class*="st-key-chat_header"] .chat-sub::before {
+    content: "";
+    display: inline-block;
+    width: 8px; height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #6be3a4;
+}
+div[class*="st-key-chat_header"] button {
+    background: rgba(255, 255, 255, 0.14);
+    border: none;
+    border-radius: 8px;
+    color: #ffffff;
+    padding: 2px 8px;
+    min-height: 32px;
+}
+div[class*="st-key-chat_header"] button:hover { background: rgba(255, 255, 255, 0.26); color: #fff; }
+div[class*="st-key-chat_header"] button p { color: #ffffff !important; font-size: 0.8rem; }
+
+/* message area */
+div[class*="st-key-chat_widget"] [data-testid="stVerticalBlock"] [data-testid="stVerticalBlockBorderWrapper"] {
+    padding: 0 8px;
+}
+
+/* message bubbles */
+div[class*="st-key-chat_widget"] [data-testid="stChatMessage"] {
+    background: #f3f6f4;
+    border: 1px solid #e6ece8;
+    border-radius: 14px 14px 14px 4px;
+    padding: 10px 12px;
+    margin: 6px 4px;
+    gap: 0.6rem;
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+    background: var(--brand-soft);
+    border: 1px solid #cfe5d9;
+    border-radius: 14px 14px 4px 14px;
+    flex-direction: row-reverse;
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatMessage"] p,
+div[class*="st-key-chat_widget"] [data-testid="stChatMessage"] li {
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: var(--ink) !important;
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatMessageAvatarUser"] {
+    background: var(--brand);
+    color: #ffffff;
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatMessageAvatarAssistant"] {
+    background: #ffffff;
+    color: var(--brand);
+    border: 1px solid var(--line);
+}
+
+/* suggestion chips */
+div[class*="st-key-chat_widget"] div[class*="st-key-suggest_"] button {
+    background: #ffffff;
+    border: 1px solid #bcd9ca;
+    border-radius: 999px;
+    color: var(--brand-dark);
+    font-size: 0.85rem;
+    padding: 4px 14px;
+    transition: all 0.15s ease;
+}
+div[class*="st-key-chat_widget"] div[class*="st-key-suggest_"] button:hover {
+    background: var(--brand-soft);
+    border-color: var(--brand);
+    color: var(--brand-dark);
+}
+div[class*="st-key-chat_widget"] div[class*="st-key-suggest_"] button p {
+    color: var(--brand-dark) !important;
+}
+
+/* input: force a light background on every inner layer so text is visible */
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"],
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] > div,
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] div[data-baseweb="textarea"],
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] div[data-baseweb="base-input"] {
+    background: #f3f6f4 !important;
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] {
+    border: 1px solid #cfdbd3;
+    border-radius: 999px;
+    margin: 0 12px;
+    width: calc(100% - 24px);
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"]:focus-within {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px rgba(31, 111, 80, 0.15);
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] textarea {
+    background: transparent !important;
+    color: #1e2b23 !important;
+    -webkit-text-fill-color: #1e2b23 !important;
+    caret-color: var(--brand);
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] textarea::placeholder {
+    color: #6b7a70 !important;
+    -webkit-text-fill-color: #6b7a70 !important;
+    opacity: 1;
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] button {
+    background: var(--brand) !important;
+    border-radius: 50%;
+    color: #ffffff;
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] button:hover {
+    background: var(--brand-dark) !important;
+}
+div[class*="st-key-chat_widget"] [data-testid="stChatInput"] button svg {
+    fill: #ffffff;
+    color: #ffffff;
+}
+
+@media (max-width: 640px) {
+    div[class*="st-key-chat_widget"] { right: 10px; bottom: 10px; width: calc(100vw - 20px); }
+    div[class*="st-key-chat_launcher"] { right: 14px; bottom: 14px; }
+}
