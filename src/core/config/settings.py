@@ -2,7 +2,7 @@ from functools import lru_cache
 from typing import List
 
 from dotenv import load_dotenv
-from langchain_ollama import ChatOllama
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.output_parsers import StrOutputParser, JsonOutputParser
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
@@ -12,19 +12,15 @@ load_dotenv()
 
 @lru_cache(maxsize=None)
 def _build_llm(
-    base_url: str,
+    api_key: str,
     model: str,
     temperature: float,
-    num_ctx: int,
-    keep_alive: str,
-) -> ChatOllama:
-    """One shared ChatOllama per configuration (not a new client on every access)."""
-    return ChatOllama(
-        base_url=base_url,
+) -> ChatGoogleGenerativeAI:
+    """One shared Gemini chat model per configuration."""
+    return ChatGoogleGenerativeAI(
         model=model,
-        temperature=temperature,  # 0 = most reliable structured output
-        num_ctx=num_ctx,          # 4096 default silently truncates long CV prompts
-        keep_alive=keep_alive,    # keep the model loaded between emails
+        google_api_key=api_key,
+        temperature=temperature,
     )
 
 
@@ -42,12 +38,10 @@ class Settings(BaseSettings):
     MONGO_DB_NAME: str = Field(default="uel_email_automation")
     MONGO_COLLECTION_NAME: str = Field(default="job_applicants")
 
-    # Ollama
-    OLLAMA_BASE_URL: str = Field(default="http://localhost:11434")
-    OLLAMA_MODEL: str = Field(default="qwen2.5:3b")
-    OLLAMA_TEMPERATURE: float = Field(default=0.0)
-    OLLAMA_NUM_CTX: int = Field(default=8192)
-    OLLAMA_KEEP_ALIVE: str = Field(default="30m")
+    # Gemini
+    GEMINI_API_KEY: str = Field(default="")
+    GEMINI_MODEL: str = Field(default="gemini-2.5-flash")
+    GEMINI_TEMPERATURE: float = Field(default=0.0)
 
     # ZOHO IMAP
     ZOHO_IMAP_SERVER: str = Field(default="imap.zoho.com")
@@ -110,13 +104,13 @@ class Settings(BaseSettings):
         return {"demo_org": self.email_recipients}
 
     @property
-    def llm(self) -> ChatOllama:
+    def llm(self) -> ChatGoogleGenerativeAI:
+        if not self.GEMINI_API_KEY:
+            raise ValueError("GEMINI_API_KEY is required. Add it to the .env file.")
         return _build_llm(
-            self.OLLAMA_BASE_URL,
-            self.OLLAMA_MODEL,
-            self.OLLAMA_TEMPERATURE,
-            self.OLLAMA_NUM_CTX,
-            self.OLLAMA_KEEP_ALIVE,
+            self.GEMINI_API_KEY,
+            self.GEMINI_MODEL,
+            self.GEMINI_TEMPERATURE,
         )
 
     @property

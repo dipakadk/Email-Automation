@@ -20,9 +20,7 @@ def dump(payload: Any) -> str:
 
 
 def projection() -> dict[str, int]:
-    proj = {field: 1 for field in SEARCH_FIELDS}
-    proj["created_at"] = 1
-    return proj
+    return {field: 1 for field in SEARCH_FIELDS}
 
 
 def load_applicants() -> tuple[int, list[dict[str, Any]]]:

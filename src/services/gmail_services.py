@@ -322,7 +322,9 @@ class GmailClient:
     async def move_message(
         self, account_id: str, message_id: str, destination_folder_id: str, access_token: str
     ) -> bool:
-        label_id = await self.get_folder_id_by_name(account_id, destination_folder_id, access_token)
+        label_id = destination_folder_id
+        if not label_id.startswith("Label_"):
+            label_id = await self.get_folder_id_by_name(account_id, destination_folder_id, access_token)
         if not label_id:
             return False
         async with httpx.AsyncClient(timeout=20.0) as client:

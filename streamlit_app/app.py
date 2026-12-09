@@ -9,7 +9,6 @@ if str(ROOT_DIR) not in sys.path:
 import streamlit as st
 from pymongo.errors import PyMongoError
 
-from src.core.config.settings import settings
 from streamlit_app.chat_widget import render_chat_widget
 from streamlit_app.config import DISPLAY_FIELDS
 from streamlit_app.data import load_applicants
@@ -43,9 +42,7 @@ except PyMongoError as error:
     st.error(f"Could not connect to MongoDB: {error}")
     st.stop()
 
-metric, model_metric = st.columns(2)
-metric.metric("Applicants", applicant_count)
-model_metric.metric("Chat model", settings.OLLAMA_MODEL)
+st.metric("Applicants", applicant_count)
 
 section_title, section_count = st.columns([3, 1])
 section_title.subheader("Recent applicants")
@@ -60,15 +57,17 @@ if applicant_rows:
         for applicant in applicant_rows
     ]
     with st.container(key="applicant_table"):
-        header_columns = st.columns([1.5, 2, 1.5, 1.25, 1.5, 1])
-        for column, field in zip(header_columns[:-1], DISPLAY_FIELDS):
+        header_columns = st.columns([0.5, 1.5, 2, 1.5, 1.25, 2, 1])
+        header_columns[0].markdown("**S.N.**")
+        for column, field in zip(header_columns[1:-1], DISPLAY_FIELDS):
             column.markdown(f"**{field.replace('_', ' ').title()}**")
         header_columns[-1].markdown("**CV**")
 
-        for index, (applicant, row) in enumerate(zip(applicant_rows, display_rows)):
+        for index, (applicant, row) in enumerate(zip(applicant_rows, display_rows), start=1):
             with st.container(key=f"applicant_row_{index}"):
-                row_columns = st.columns([1.5, 2, 1.5, 1.25, 1.5, 1])
-                for column, field in zip(row_columns[:-1], DISPLAY_FIELDS):
+                row_columns = st.columns([0.5, 1.5, 2, 1.5, 1.25, 2, 1])
+                row_columns[0].write(index)
+                for column, field in zip(row_columns[1:-1], DISPLAY_FIELDS):
                     column.write(row.get(field) or "N/A")
 
                 if row_columns[-1].button(

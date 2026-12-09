@@ -3,7 +3,7 @@ TEMPLATES = {
         "subject": "MERN Intern Task",
         "body": """
 Hello {first_name},<br>
-Greetings from Palm Mind Technology!<br><br>
+Greetings from XYZ Organization!<br><br>
 
 I hope this email finds you well.<br><br>
 
@@ -35,9 +35,9 @@ Note: Please undertake this task only <b>IF</b> (you could commit at least 1 yea
 
 Many Thanks & Regards<br><br>
 
-Pratima Giri<br>
+Dipak Adhikari<br>
 HR Manager<br>
-Palm Mind Technology<br>
+XYZ Organization<br>
 """
 },
 
@@ -46,7 +46,7 @@ Palm Mind Technology<br>
         "subject": "Junior MERN Developer Task",
         "body": """
 Dear {first_name},<br>
-Greetings from Palm Mind Technology!<br><br>
+Greetings from XYZ Organization!<br><br>
 
 I hope this email finds you well.<br><br>
 
@@ -113,9 +113,9 @@ Note: Please undertake this task only <b>IF</b> (you could commit at least 1 yea
 
 Many Thanks & Regards<br><br>
 
-Pratima Giri<br>
+Dipak Adhikari<br>
 HR Manager<br>
-Palm Mind Technology<br>
+XYZ Organization<br>
 """
     },
 
@@ -124,7 +124,7 @@ Palm Mind Technology<br>
         "subject": "ML Intern Task",
         "body": """
 Dear {first_name},<br>
-Greetings from Palm Mind Technology!<br><br>
+Greetings from XYZ Organization!<br><br>
 
 I hope this email finds you well.<br><br>
 
@@ -162,9 +162,9 @@ Note: Please undertake this task only <b>IF</b> (you could commit at least 1 yea
 
 Many Thanks & Regards<br><br>
 
-Pratima Giri<br>
+Dipak Adhikari<br>
 HR Manager<br>
-Palm Mind Technology<br>
+XYZ Organization<br>
 """
 },
 
@@ -173,7 +173,7 @@ Palm Mind Technology<br>
 "subject": "Junior AI Engineer Task",
 "body": """
 Dear {first_name},<br>
-Greetings from Palm Mind Technology!<br><br>
+Greetings from XYZ Organization!<br><br>
 
 I hope this email finds you well.<br><br>
 
@@ -203,9 +203,9 @@ Note: Please undertake this task only <b>IF</b> (you can commit at least 1 year 
 
 Many Thanks & Regards<br>
 
-Pratima Giri<br>
+Dipak Adhikari<br>
 HR Manager<br>
-Palm Mind Technology<br>
+XYZ Organization<br>
 """
 },
 
@@ -214,15 +214,15 @@ Palm Mind Technology<br>
 "subject": "Incomplete Application",
 "body": """
 Dear {first_name},<br>
-Greetings from Palm Mind Technology!<br><br>
+Greetings from XYZ Organization!<br><br>
 
 It appears that the attachment was not included in the previous mail. Could you please resend it.<br><br>
 
 Many Thanks & Regards<br><br>
 
-<strong>Pratima Giri</strong><br>
+<strong>Dipak Adhikari</strong><br>
 HR Manager<br>
-Palm Mind Technology<br>
+XYZ Organization<br>
 """
     },
 
@@ -230,15 +230,15 @@ Palm Mind Technology<br>
 "no_contact_number": {
         "subject": "Incomplete Application",
         "body": """
-Dear {first_name}, Greetings from Palm Mind Technology!<br><br>
+Dear {first_name}, Greetings from XYZ Organization!<br><br>
 
 It appears that you have not included contact number in your CV/Resume. Could you please include it and resend document.<br><br>
 
 Many Thanks & Regards<br>
 
-<strong>Pratima Giri</strong><br>
+<strong>Dipak Adhikari</strong><br>
 HR Manager<br>
-Palm Mind Technology<br>
+XYZ Organization<br>
 """
 }
 

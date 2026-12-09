@@ -22,9 +22,7 @@ def _serialize(r: dict) -> dict:
         "github": r.get("user_github"),
         "task_repo": r.get("task_repo"),
         "experience": r.get("experience"),
-        "skills": r.get("skills"),
         "project_topics": r.get("project_topics"),
-        "education": r.get("education"),
         "created_at": (
             r.get("created_at").isoformat() if r.get("created_at") else None
         ),

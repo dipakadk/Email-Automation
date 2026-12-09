@@ -290,7 +290,7 @@ async def _handle_message(message_id: str, account_id: str, access_token: str) -
             "folder_id": "INBOX",
             "account_id": account_id,
             "access_token": access_token,
-            "zoho_client": gmail_client,
+            "mail_client": gmail_client,
         }
     )
 

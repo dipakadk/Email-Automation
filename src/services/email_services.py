@@ -16,8 +16,8 @@ email_ml_intern              = TEMPLATES["ai_ml_intern"]
 email_full_stack             = TEMPLATES["junior_full_stack"]
 email_intern_full_stack      = TEMPLATES["intern_full_stack"]
 
-LOGO_PATH         = "src/static/images/Palm Mind Logo.jpg"
-OTHER_FOLDER_NAME = "OTHER_EMAILS"
+LOGO_PATH         = "src/static/images/Futuristic XYZ Innovation Logo.png"
+OTHER_LABEL_NAME = "OTHERS"
 
 
 def _is_reply(subject: str) -> bool:
@@ -97,45 +97,42 @@ def _extract_latest_reply(body: str) -> str:
 class EmailService:
     """
     Stateless email processing service.
-    All email data is supplied by the Zoho webhook handler — no IMAP connection needed.
+    All email data is supplied by the Gmail worker — no IMAP connection needed.
     """
 
-    async def _move_to_other_folder(
+    async def _move_to_other_label(
         self,
-        zoho_client,
+        mail_client,
         account_id: str,
         message_id: str,
         access_token: str,
     ) -> None:
-        """
-        Resolve the OTHER_EMAILS folder ID and move the message there.
-        Fails silently so it never crashes the main pipeline.
-        """
-        if not zoho_client or not message_id:
+        """Resolve the OTHERS Gmail label and move the message there."""
+        if not mail_client or not message_id:
             return
         try:
-            other_folder_id = await zoho_client.get_folder_id_by_name(
-                account_id, OTHER_FOLDER_NAME, access_token
+            other_label_id = await mail_client.get_folder_id_by_name(
+                account_id, OTHER_LABEL_NAME, access_token
             )
-            if other_folder_id:
-                await zoho_client.move_message(
+            if other_label_id:
+                await mail_client.move_message(
                     account_id=account_id,
                     message_id=message_id,
-                    destination_folder_id=other_folder_id,
+                    destination_folder_id=other_label_id,
                     access_token=access_token,
                 )
                 logger.info(
-                    "Message %s moved to '%s'", message_id, OTHER_FOLDER_NAME
+                    "Message %s moved to '%s'", message_id, OTHER_LABEL_NAME
                 )
             else:
                 logger.warning(
-                    "Could not move message %s — folder '%s' not found",
-                    message_id, OTHER_FOLDER_NAME,
+                    "Could not move message %s — Gmail label '%s' not found",
+                    message_id, OTHER_LABEL_NAME,
                 )
         except Exception:
             logger.exception(
                 "Exception while moving message %s to '%s'",
-                message_id, OTHER_FOLDER_NAME,
+                message_id, OTHER_LABEL_NAME,
             )
 
     async def process_email(self, email_data: Dict) -> None:
@@ -144,15 +141,14 @@ class EmailService:
 
         email_data keys:
             subject        (str)
-            body           (str)        — plain-text body fetched from Zoho API
+            body           (str)        — plain-text body fetched from Gmail API
             sender_email   (str)
             sender_name    (str)
             attachments    (list[dict]) — each dict: filename, text, urls, payload (bytes)
-            message_id     (str)        — Zoho message ID
-            folder_id      (str)        — Zoho folder ID
-            account_id     (str)        — Zoho account ID
-            access_token   (str)        — valid Zoho OAuth token
-            zoho_client    (ZohoClient) — shared client instance
+            message_id     (str)        — Gmail message ID
+            account_id     (str)        — Gmail account ID
+            access_token   (str)        — valid Gmail OAuth token
+            mail_client    (GmailClient) — shared client instance
         """
         subject      = email_data["subject"]
         body         = email_data["body"]
@@ -160,22 +156,22 @@ class EmailService:
         sender_email = email_data["sender_email"]
         sender_name  = email_data["sender_name"]
         
-        # Zoho context (needed for folder moves)
+        # Gmail context (needed for label-move calls)
         message_id   = email_data.get("message_id", "")
         account_id   = email_data.get("account_id", "")
         access_token = email_data.get("access_token", "")
-        zoho_client  = email_data.get("zoho_client")
+        mail_client  = email_data.get("mail_client")
 
-        # Detect reply once — used throughout to gate folder-move calls only.
+        # Detect reply once — used throughout to gate Gmail label moves only.
         # Reply emails run the full pipeline (classify, DB, send) but are
-        # NEVER moved to the OTHERS folder.
+        # NEVER moved to the OTHERS label.
         is_reply = _is_reply(subject)
         if is_reply:
             body = _extract_latest_reply(body)
             logger.info(
                 "Reply email detected — stripped quoted history, latest body "
                 "is %d chars. Will NOT be moved to '%s'. sender=%s subject=%s",
-                len(body), OTHER_FOLDER_NAME, sender_email, subject,
+                len(body), OTHER_LABEL_NAME, sender_email, subject,
             )
 
         create_table()
@@ -231,10 +227,10 @@ class EmailService:
                 if result and result.role == "OTHER":
                     logger.info(
                         "Non-application email from %s -- moving to %s",
-                        sender_email, OTHER_FOLDER_NAME,
+                        sender_email, OTHER_LABEL_NAME,
                     )
-                    await self._move_to_other_folder(
-                        zoho_client, account_id, message_id, access_token
+                    await self._move_to_other_label(
+                        mail_client, account_id, message_id, access_token
                     )
                     return
 
@@ -279,15 +275,15 @@ class EmailService:
                 if not is_reply:
                     logger.info(
                         "GitHub link is not a repo -- moving %s to %s",
-                        sender_email, OTHER_FOLDER_NAME,
+                        sender_email, OTHER_LABEL_NAME,
                     )
-                    await self._move_to_other_folder(
-                        zoho_client, account_id, message_id, access_token
+                    await self._move_to_other_label(
+                        mail_client, account_id, message_id, access_token
                     )
                 else:
                     logger.info(
                         "Reply email with non-repo GitHub link -- skipping "
-                        "folder move for %s", sender_email,
+                        "Gmail label move for %s", sender_email,
                     )
             return
 
@@ -303,23 +299,13 @@ class EmailService:
             result = analysis.applicant
             logger.info("CV classification result: %s", result)
 
-            # Non-application attachment 
-            if result.role == "OTHER":
-                if not is_reply:
-                    logger.info(
-                        "Non-application attachment '%s' from %s — moving to %s",
-                        attachment["filename"], sender_email, OTHER_FOLDER_NAME,
-                    )
-                    await self._move_to_other_folder(
-                        zoho_client, account_id, message_id, access_token
-                    )
-                else:
-                    logger.info(
-                        "Reply email attachment '%s' classified as OTHER — "
-                        "skipping folder move for %s",
-                        attachment["filename"], sender_email,
-                    )
-                continue 
+            if result is None:
+                logger.warning(
+                    "CV classification unavailable for attachment '%s' from %s — skipping safely",
+                    attachment["filename"],
+                    sender_email,
+                )
+                continue
 
             email_to_use = (
                 result.email.lower().strip() if result.email else sender_email
@@ -376,7 +362,7 @@ class EmailService:
                     email_to_use,
                     template["body"].format(first_name=first_name),
                     template["subject"],
-                    image_path=LOGO_PATH,
+                    image_path=LOGO_PATH,   
                 )
                 logger.info(
                     "Confirmation email sent to %s for role: %s",

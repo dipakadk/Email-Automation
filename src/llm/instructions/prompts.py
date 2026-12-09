@@ -52,7 +52,7 @@ def get_instruction(type: str):
                         {format_instructions}
 
                         IMPORTANT:
-                        - If a field value is missing, return it as null (JSON null), NOT "null" (string)
+                        - If a scalar field value is missing, return it as null (JSON null), NOT "null" (string)
                         - Do NOT quote null
                         - linkedin must contain ONLY the LinkedIn URL or null
                         - If the user just emailed just to check the result of the interview strictly categorize the role as OTHER.

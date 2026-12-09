@@ -35,7 +35,7 @@ def _answer_question(question: str) -> str:
         except Exception as error:
             answer = (
                 "Sorry, I couldn't get a response from the language model. "
-                f"Is Ollama running and is the model tool-calling capable? ({error})"
+                f"Check GEMINI_API_KEY and Gemini API availability. ({error})"
             )
             st.error(answer)
             return answer
@@ -43,7 +43,7 @@ def _answer_question(question: str) -> str:
 
 def render_chat_widget() -> None:
     st.session_state.setdefault("messages", [])
-    st.session_state.setdefault("chat_open", True)
+    st.session_state.setdefault("chat_open", False)
 
     if not st.session_state.chat_open:
         # Collapsed: only the floating button

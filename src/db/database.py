@@ -79,8 +79,7 @@ def insert_or_update_applicant(
     linkedin: str = None,
     applied_role: str = None,
     user_github: str = None,
-    
-    task_repo: str = None
+    task_repo: str = None,
 ):
     email = email.lower().strip()
 
@@ -94,6 +93,7 @@ def insert_or_update_applicant(
     if user_github:    update_fields["user_github"] = user_github
     if applied_role:   update_fields["applied_role"] = applied_role
     if task_repo:      update_fields["task_repo"] = task_repo
+
     collection.update_one(
         {"email": email},
         {
@@ -121,4 +121,16 @@ def fetch_all_applicants():
 
 def delete_all_applicants():
     collection.delete_many({})
-    
+
+# Remove legacy CV profile fields from all existing MongoDB applicant documents at startup.
+collection.update_many(
+        {},
+        {"$unset": {
+            "skills": "",
+            "education": "",
+            "work_experience": "",
+            "certificates": "",
+            "languages": "",
+            "hobbies": "",
+        }},
+    )

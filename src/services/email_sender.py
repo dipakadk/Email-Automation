@@ -23,12 +23,12 @@ def send_email(
     Returns the generated Message-ID for reply threading.
     """
     msg = MIMEMultipart("related")
-    msg["From"] = formataddr(("Palm Mind Technology", settings.ZOHO_EMAIL))
+    msg["From"] = formataddr(("XYZ Organization", settings.GMAIL_EMAIL))
     msg["To"] = to_email
     msg["Subject"] = subject
 
     # Unique message ID for threading
-    message_id = make_msgid(domain="palmmind.com")
+    message_id = make_msgid(domain="xyzorganization.com")
     msg["Message-ID"] = message_id
 
     # Threading headers — include when replying to an existing thread
@@ -50,13 +50,46 @@ def send_email(
             )
             msg.attach(image)
 
-    # Send via SMTP
-    with smtplib.SMTP(settings.ZOHO_SMTP_HOST, settings.ZOHO_SMTP_PORT, timeout=30) as server:
-        server.ehlo()
-        server.starttls()
-        server.ehlo()
-        server.login(settings.ZOHO_EMAIL, settings.ZOHO_PASSWORD)
-        server.send_message(msg)
+    # Send via Gmail SMTP.
+    # Port 465 uses implicit TLS; port 587 uses STARTTLS.
+    gmail_email = settings.GMAIL_EMAIL.strip()
+    gmail_password = "".join(settings.GMAIL_PASSWORD.split())
+
+    if not gmail_email:
+        raise ValueError("GMAIL_EMAIL is not configured")
+    if not gmail_password:
+        raise ValueError("GMAIL_PASSWORD is not configured. Set a Gmail app password.")
+
+    try:
+        if settings.GMAIL_SMTP_PORT == 465:
+            with smtplib.SMTP_SSL(
+                settings.GMAIL_SMTP_HOST,
+                settings.GMAIL_SMTP_PORT,
+                timeout=30,
+            ) as server:
+                server.login(gmail_email, gmail_password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(
+                settings.GMAIL_SMTP_HOST,
+                settings.GMAIL_SMTP_PORT,
+                timeout=30,
+            ) as server:
+                server.ehlo()
+                server.starttls()
+                server.ehlo()
+                server.login(gmail_email, gmail_password)
+                server.send_message(msg)
+    except smtplib.SMTPAuthenticationError as error:
+        raise RuntimeError(
+            "Gmail SMTP authentication failed. Use a 16-character Gmail app password "
+            "with 2-Step Verification enabled; do not use your normal Gmail password."
+        ) from error
+    except smtplib.SMTPServerDisconnected as error:
+        raise RuntimeError(
+            "Gmail closed the SMTP connection during authentication. Verify "
+            "GMAIL_EMAIL, GMAIL_PASSWORD, 2-Step Verification, and that the app password is active."
+        ) from error
 
     # Return message_id so caller can use it for reply threading
     return message_id

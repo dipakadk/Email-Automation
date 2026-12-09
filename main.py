@@ -72,7 +72,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.APP_TITLE,
         version=settings.APP_VERSION,
-        description="Palmmind Email Automation API",
+        description="XYZ Email Automation API",
         lifespan=lifespan,
     )
 
